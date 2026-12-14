@@ -1,0 +1,241 @@
+import React from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { BASE_IMAGE_SRC, BASE_LQIP_SRC, MOONLIGHT_CONFIG } from '../config/fixtures';
+import { HotspotDimmer } from './HotspotDimmer';
+import { ControlDock } from './ControlDock';
+
+const LOADER_SIZE = 74;
+const LOADER_CENTER = LOADER_SIZE / 2;
+const LOADER_R = 30;
+const LOADER_C = 2 * Math.PI * LOADER_R;
+
+export function LightingStage({
+  ready,
+  loadProgress = 0,
+  fixtures,
+  lightStates,
+  dimmingMap,
+  allOn,
+  moonlight,
+  muted,
+  hasInteracted,
+  onToggleFixture,
+  onSetBrightness,
+  onDimmingActiveChange,
+  onToggleMaster,
+  onSetMoonlight,
+  onToggleMute,
+}) {
+  const clampedProgress = Math.max(0, Math.min(1, loadProgress));
+  const loaderDashOffset = LOADER_C * (1 - clampedProgress);
+  const loaderPct = Math.round(clampedProgress * 100);
+
+  return (
+    <div className="w-screen h-screen bg-[#0a0a0a] flex items-center justify-center overflow-hidden select-none">
+      {/* Locked 16:9 Architectural Stage */}
+      <div
+        className="relative w-full max-w-[177.778vh] aspect-video bg-[#08080a] overflow-hidden shadow-[0_0_120px_rgba(0,0,0,0.95)]"
+        style={{ isolation: 'isolate' }}
+      >
+        {/* Full-Resolution 2K Scene Stack (fades in smoothly as blurred LQIP dissolves) */}
+        <motion.div
+          initial={false}
+          animate={{ opacity: ready ? 1 : 0 }}
+          transition={{ duration: 0.75, ease: [0.22, 1, 0.36, 1] }}
+          className="absolute inset-0"
+          style={{ isolation: 'isolate' }}
+        >
+          {/* Base Dark Room Layer (2K) */}
+          <img
+            src={BASE_IMAGE_SRC}
+            alt="Dark lakeside living room"
+            draggable={false}
+            className="absolute inset-0 w-full h-full object-cover pointer-events-none"
+          />
+
+          {/* Controllable Ambient Moonlight Delta Layer */}
+          <img
+            src={MOONLIGHT_CONFIG.deltaSrc}
+            alt=""
+            aria-hidden="true"
+            draggable={false}
+            style={{
+              opacity: moonlight,
+              transition: 'opacity 140ms ease-out',
+            }}
+            className="additive-layer absolute inset-0 w-full h-full object-cover pointer-events-none"
+          />
+
+          {/* 5 Independent Additive Fixture Delta Layers (2-stage: 0–50% base, 50–100% filmic boost) */}
+          {fixtures.map((fixture) => {
+            const { isOn, brightness } = lightStates[fixture.id];
+            const isActivelyDimming = Boolean(dimmingMap[fixture.id]);
+
+            // 0% -> 50% drives Layer 1 from 0 -> 1.0 (so 50% = original full light pass)
+            const baseOpacity = isOn ? Math.min(1, brightness * 2) : 0;
+            // 50% -> 100% adds Layer 2 via `screen` (0 -> 0.85) with subtle 1.2px bloom blur
+            const boostOpacity = isOn ? Math.max(0, (brightness - 0.5) * 2) * 0.85 : 0;
+
+            // Zero-lag response while actively dimming; warm incandescent curve on toggle
+            const duration = isActivelyDimming ? '55ms' : isOn ? '700ms' : '500ms';
+            const transition = `opacity ${duration} cubic-bezier(0.4, 0, 0.2, 1)`;
+
+            return (
+              <React.Fragment key={fixture.id}>
+                <img
+                  src={fixture.deltaSrc}
+                  alt=""
+                  aria-hidden="true"
+                  draggable={false}
+                  style={{
+                    opacity: baseOpacity,
+                    transition,
+                  }}
+                  className="additive-layer absolute inset-0 w-full h-full object-cover pointer-events-none"
+                />
+                <img
+                  src={fixture.deltaSrc}
+                  alt=""
+                  aria-hidden="true"
+                  draggable={false}
+                  style={{
+                    opacity: boostOpacity,
+                    mixBlendMode: 'screen',
+                    filter: 'blur(1.2px)',
+                    willChange: 'opacity',
+                    transition,
+                  }}
+                  className="absolute inset-0 w-full h-full object-cover pointer-events-none"
+                />
+              </React.Fragment>
+            );
+          })}
+        </motion.div>
+
+        {/* Blurred 512px LQIP Loading Overlay & Sleek Circular Progress Ring */}
+        <AnimatePresence>
+          {!ready && (
+            <motion.div
+              key="lqip-loader"
+              initial={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.75, ease: [0.22, 1, 0.36, 1] }}
+              className="absolute inset-0 z-40 flex items-center justify-center bg-[#08080a] overflow-hidden"
+            >
+              {/* 512px Blurred Dark Room Placeholder */}
+              <motion.img
+                src={BASE_LQIP_SRC}
+                alt=""
+                aria-hidden="true"
+                draggable={false}
+                initial={{ scale: 1.08, filter: 'blur(20px)' }}
+                animate={{ scale: 1.06, filter: 'blur(18px)' }}
+                exit={{ scale: 1.01, filter: 'blur(4px)' }}
+                transition={{ duration: 0.75, ease: [0.22, 1, 0.36, 1] }}
+                className="absolute inset-0 w-full h-full object-cover pointer-events-none opacity-85"
+              />
+              <div className="absolute inset-0 bg-black/25 pointer-events-none" />
+
+              {/* Minimal Architectural Circular Loading Ring */}
+              <motion.div
+                initial={{ opacity: 0, scale: 0.92 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.9 }}
+                transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
+                className="relative z-10 flex flex-col items-center"
+              >
+                <div
+                  style={{ width: LOADER_SIZE, height: LOADER_SIZE }}
+                  className="relative flex items-center justify-center"
+                >
+                  <svg
+                    width={LOADER_SIZE}
+                    height={LOADER_SIZE}
+                    viewBox={`0 0 ${LOADER_SIZE} ${LOADER_SIZE}`}
+                    className="drop-shadow-[0_2px_14px_rgba(0,0,0,0.8)]"
+                  >
+                    <circle
+                      cx={LOADER_CENTER}
+                      cy={LOADER_CENTER}
+                      r={LOADER_R}
+                      fill="rgba(8, 8, 10, 0.35)"
+                      stroke="rgba(255, 255, 255, 0.16)"
+                      strokeWidth="1"
+                    />
+                    <circle
+                      cx={LOADER_CENTER}
+                      cy={LOADER_CENTER}
+                      r={LOADER_R}
+                      fill="none"
+                      stroke="rgba(245, 198, 138, 0.9)"
+                      strokeWidth="1.5"
+                      strokeLinecap="round"
+                      strokeDasharray={LOADER_C}
+                      strokeDashoffset={loaderDashOffset}
+                      transform={`rotate(-90 ${LOADER_CENTER} ${LOADER_CENTER})`}
+                      style={{
+                        transition: 'stroke-dashoffset 220ms cubic-bezier(0.22, 1, 0.36, 1)',
+                        filter: 'drop-shadow(0 0 6px rgba(245, 185, 113, 0.45))',
+                      }}
+                    />
+                  </svg>
+                  <span className="absolute inset-0 flex items-center justify-center text-[11px] font-medium tabular-nums tracking-tight text-white/90">
+                    {loaderPct}%
+                  </span>
+                </div>
+                <span className="mt-3 text-[10px] uppercase tracking-[0.22em] text-zinc-300/70">
+                  Loading Scene
+                </span>
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Interactive Controls (mounted once 2K scene is ready) */}
+        {ready && (
+          <>
+            {/* In-Scene Hidden-Until-Hover Circular Dimmer Hotspots */}
+            {fixtures.map((fixture) => {
+              const { isOn, brightness } = lightStates[fixture.id];
+              return (
+                <HotspotDimmer
+                  key={fixture.id}
+                  fixture={fixture}
+                  isOn={isOn}
+                  brightness={brightness}
+                  onToggle={onToggleFixture}
+                  onSetBrightness={onSetBrightness}
+                  onDimmingActiveChange={onDimmingActiveChange}
+                />
+              );
+            })}
+
+            {/* Subtle Onboarding Hint (fades out once user interacts) */}
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: !hasInteracted ? 0.72 : 0 }}
+              transition={{ duration: 0.6 }}
+              className="absolute top-5 left-1/2 -translate-x-1/2 z-20 px-3.5 py-1.5 rounded-full bg-black/45 backdrop-blur-md border border-white/10 text-[11px] tracking-wide text-zinc-300 pointer-events-none whitespace-nowrap"
+            >
+              Hover any fixture to toggle or dim · Hold or scroll to adjust brightness
+            </motion.div>
+
+            {/* Bottom Floating Control Dock */}
+            <ControlDock
+              fixtures={fixtures}
+              lightStates={lightStates}
+              allOn={allOn}
+              moonlight={moonlight}
+              muted={muted}
+              onToggleFixture={onToggleFixture}
+              onSetBrightness={onSetBrightness}
+              onToggleMaster={onToggleMaster}
+              onSetMoonlight={onSetMoonlight}
+              onToggleMute={onToggleMute}
+            />
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
