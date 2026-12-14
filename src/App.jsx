@@ -87,6 +87,7 @@ export default function App() {
         const current = prev[id];
         const nextIsOn = !current.isOn;
         playSwitchClick({
+          fixtureId: id,
           turningOn: nextIsOn,
           soundUrl: fixture?.soundUrl ?? null,
           muted,
@@ -140,7 +141,7 @@ export default function App() {
     setLightStates((prev) => {
       const currentlyAllOn = FIXTURES.every((f) => prev[f.id].isOn);
       const targetOn = !currentlyAllOn;
-      playSwitchClick({ turningOn: targetOn, muted });
+      playSwitchClick({ fixtureId: 'master', turningOn: targetOn, muted });
       const next = {};
       for (const f of FIXTURES) {
         next[f.id] = {

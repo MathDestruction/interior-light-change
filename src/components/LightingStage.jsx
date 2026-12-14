@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { BASE_IMAGE_SRC, MOONLIGHT_CONFIG } from '../config/fixtures';
 import { BASE_LQIP_DATA_URI } from '../config/lqip';
@@ -27,6 +27,53 @@ export function LightingStage({
   onSetMoonlight,
   onToggleMute,
 }) {
+  const [candleFlicker, setCandleFlicker] = useState({ base: 1, boost: 0 });
+  const [candleSettled, setCandleSettled] = useState(false);
+
+  const candleOn = Boolean(lightStates.candle?.isOn);
+  const candleDimming = Boolean(dimmingMap.candle);
+
+  // Organic candle flame dance: modulates both the primary pass and the soft-blurred brightening pass
+  useEffect(() => {
+    if (!candleOn) {
+      setCandleSettled(false);
+      setCandleFlicker({ base: 1, boost: 0 });
+      return;
+    }
+
+    const settleTimer = setTimeout(() => setCandleSettled(true), 720);
+    let rafId = null;
+    let lastUpdate = 0;
+
+    const tick = (now) => {
+      if (now - lastUpdate >= 50) {
+        lastUpdate = now;
+        const t = now * 0.001;
+        // Irregular multi-harmonic flame wave in roughly [-1, +1]
+        const raw =
+          0.45 * Math.sin(t * 5.1) +
+          0.32 * Math.sin(t * 11.7 + 1.1) +
+          0.23 * Math.sin(t * 21.3 + 2.6);
+        // Occasional gentle breeze dip via slow envelope
+        const breeze = 0.5 + 0.5 * Math.sin(t * 1.35 + 0.7);
+        const signed = raw * (0.65 + 0.35 * breeze);
+
+        // Layer 1 dips organically (~0.76 -> 1.0) and Layer 2 pulses warm bloom (~0.0 -> 0.55)
+        const base = Math.min(1, Math.max(0.74, 0.9 + signed * 0.14));
+        const boost = Math.max(0, 0.18 + signed * 0.34);
+        setCandleFlicker({ base, boost });
+      }
+      rafId = requestAnimationFrame(tick);
+    };
+
+    rafId = requestAnimationFrame(tick);
+
+    return () => {
+      clearTimeout(settleTimer);
+      if (rafId) cancelAnimationFrame(rafId);
+    };
+  }, [candleOn]);
+
   const clampedProgress = Math.max(0, Math.min(1, loadProgress));
   const loaderDashOffset = LOADER_C * (1 - clampedProgress);
   const loaderPct = Math.round(clampedProgress * 100);
@@ -71,14 +118,27 @@ export function LightingStage({
           {fixtures.map((fixture) => {
             const { isOn, brightness } = lightStates[fixture.id];
             const isActivelyDimming = Boolean(dimmingMap[fixture.id]);
+            const isCandleFlickering =
+              fixture.id === 'candle' && isOn && candleSettled && !candleDimming;
 
             // 0% -> 50% drives Layer 1 from 0 -> 1.0 (so 50% = original full light pass)
-            const baseOpacity = isOn ? Math.min(1, brightness * 2) : 0;
+            const rawBase = isOn ? Math.min(1, brightness * 2) : 0;
             // 50% -> 100% adds Layer 2 via `screen` (0 -> 0.85) with subtle 1.2px bloom blur
-            const boostOpacity = isOn ? Math.max(0, (brightness - 0.5) * 2) * 0.85 : 0;
+            const rawBoost = isOn ? Math.max(0, (brightness - 0.5) * 2) * 0.85 : 0;
 
-            // Zero-lag response while actively dimming; warm incandescent curve on toggle
-            const duration = isActivelyDimming ? '55ms' : isOn ? '700ms' : '500ms';
+            const baseOpacity = isCandleFlickering ? rawBase * candleFlicker.base : rawBase;
+            const boostOpacity = isCandleFlickering
+              ? Math.min(1, rawBoost + candleFlicker.boost * Math.min(1, brightness * 1.6))
+              : rawBoost;
+
+            // Zero-lag while dimming, responsive organic cadence for candle flicker, incandescent curve on toggle
+            const duration = isActivelyDimming
+              ? '55ms'
+              : isCandleFlickering
+              ? '95ms'
+              : isOn
+              ? '700ms'
+              : '500ms';
             const transition = `opacity ${duration} cubic-bezier(0.4, 0, 0.2, 1)`;
 
             return (
