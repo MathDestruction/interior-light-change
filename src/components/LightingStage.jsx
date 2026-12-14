@@ -1,6 +1,7 @@
 import React from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { BASE_IMAGE_SRC, BASE_LQIP_SRC, MOONLIGHT_CONFIG } from '../config/fixtures';
+import { BASE_IMAGE_SRC, MOONLIGHT_CONFIG } from '../config/fixtures';
+import { BASE_LQIP_DATA_URI } from '../config/lqip';
 import { HotspotDimmer } from './HotspotDimmer';
 import { ControlDock } from './ControlDock';
 
@@ -37,7 +38,7 @@ export function LightingStage({
         className="relative w-full max-w-[177.778vh] aspect-video bg-[#08080a] overflow-hidden shadow-[0_0_120px_rgba(0,0,0,0.95)]"
         style={{ isolation: 'isolate' }}
       >
-        {/* Full-Resolution 2K Scene Stack (fades in smoothly as blurred LQIP dissolves) */}
+        {/* Full-Resolution 2K Scene Stack (fades in smoothly as frosted LQIP resolves) */}
         <motion.div
           initial={false}
           animate={{ opacity: ready ? 1 : 0 }}
@@ -112,7 +113,7 @@ export function LightingStage({
           })}
         </motion.div>
 
-        {/* Blurred 512px LQIP Loading Overlay & Sleek Circular Progress Ring */}
+        {/* Zero-Latency Frosted 512px LQIP Loading Overlay & Circular Progress Ring */}
         <AnimatePresence>
           {!ready && (
             <motion.div
@@ -122,27 +123,28 @@ export function LightingStage({
               transition={{ duration: 0.75, ease: [0.22, 1, 0.36, 1] }}
               className="absolute inset-0 z-40 flex items-center justify-center bg-[#08080a] overflow-hidden"
             >
-              {/* 512px Blurred Dark Room Placeholder */}
+              {/* Inline 512px Room Placeholder with Soft Glassmorphic Blur */}
               <motion.img
-                src={BASE_LQIP_SRC}
+                src={BASE_LQIP_DATA_URI}
                 alt=""
                 aria-hidden="true"
                 draggable={false}
-                initial={{ scale: 1.08, filter: 'blur(20px)' }}
-                animate={{ scale: 1.06, filter: 'blur(18px)' }}
-                exit={{ scale: 1.01, filter: 'blur(4px)' }}
+                initial={{ scale: 1.04, filter: 'blur(7px) brightness(1.18)' }}
+                animate={{ scale: 1.03, filter: 'blur(7px) brightness(1.18)' }}
+                exit={{ scale: 1.0, filter: 'blur(0px) brightness(1)' }}
                 transition={{ duration: 0.75, ease: [0.22, 1, 0.36, 1] }}
-                className="absolute inset-0 w-full h-full object-cover pointer-events-none opacity-85"
+                className="absolute inset-0 w-full h-full object-cover pointer-events-none"
               />
-              <div className="absolute inset-0 bg-black/25 pointer-events-none" />
+              {/* Subtle Frosted Glass Sheen */}
+              <div className="absolute inset-0 bg-white/[0.02] pointer-events-none" />
 
               {/* Minimal Architectural Circular Loading Ring */}
               <motion.div
-                initial={{ opacity: 0, scale: 0.92 }}
+                initial={{ opacity: 0.9, scale: 0.96 }}
                 animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.9 }}
+                exit={{ opacity: 0, scale: 0.92 }}
                 transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
-                className="relative z-10 flex flex-col items-center"
+                className="relative z-10 flex flex-col items-center px-6 py-5 rounded-2xl bg-black/28 backdrop-blur-md border border-white/10 shadow-[0_12px_40px_rgba(0,0,0,0.45)]"
               >
                 <div
                   style={{ width: LOADER_SIZE, height: LOADER_SIZE }}

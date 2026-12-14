@@ -34,15 +34,19 @@ export default function App() {
     let settleTimer = null;
     let loaded = 0;
     const total = ALL_PRELOAD_IMAGES.length;
+    const startTime = performance.now();
+    const MIN_DISPLAY_MS = 450;
 
     const markOneLoaded = () => {
       if (cancelled) return;
       loaded += 1;
       setLoadProgress(loaded / total);
       if (loaded >= total) {
+        const elapsed = performance.now() - startTime;
+        const waitMs = Math.max(260, MIN_DISPLAY_MS - elapsed);
         settleTimer = setTimeout(() => {
           if (!cancelled) setReady(true);
-        }, 260);
+        }, waitMs);
       }
     };
 
@@ -56,7 +60,7 @@ export default function App() {
           markOneLoaded();
         }
       };
-      if (img.complete) {
+      if (img.complete && img.naturalWidth > 0) {
         done();
       } else {
         img.onload = done;
