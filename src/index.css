@@ -63,3 +63,90 @@
   box-shadow: 0 0 8px rgba(186, 210, 255, 0.45);
   transition: transform 140ms ease, background-color 140ms ease;
 }
+
+/* Editorial Scene Intro: Light-Sweep Title + Slow Soft-Blur Subtext */
+.intro-title-sweep {
+  font-family: Georgia, "Times New Roman", "Palatino Linotype", serif;
+  font-style: italic;
+  background: linear-gradient(
+    100deg,
+    rgba(247, 241, 231, 0.96) 0%,
+    rgba(255, 224, 174, 1) 46%,
+    rgba(247, 241, 231, 0) 56%,
+    rgba(247, 241, 231, 0) 100%
+  );
+  background-size: 260% 100%;
+  background-position: 100% 0;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  letter-spacing: 0.09em;
+  filter: blur(4px);
+  opacity: 0;
+  transition:
+    background-position 1550ms cubic-bezier(0.22, 1, 0.36, 1),
+    letter-spacing 1550ms cubic-bezier(0.22, 1, 0.36, 1),
+    filter 1100ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 550ms ease-out;
+}
+
+.intro-title-sweep.is-in {
+  background-position: 0% 0;
+  letter-spacing: 0.02em;
+  filter: blur(0px);
+  opacity: 1;
+}
+
+.intro-title-sweep.is-out {
+  background-position: 0% 0;
+  letter-spacing: 0.02em;
+  opacity: 0;
+  filter: blur(6px);
+  transition: opacity 1000ms cubic-bezier(0.4, 0, 0.2, 1), filter 1000ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.intro-hairline {
+  width: 0px;
+  height: 1px;
+  opacity: 0;
+  background: linear-gradient(90deg, transparent, rgba(245, 201, 138, 0.78), transparent);
+  transition: width 950ms cubic-bezier(0.22, 1, 0.36, 1), opacity 650ms ease;
+}
+
+.intro-hairline.is-in {
+  width: 44px;
+  opacity: 1;
+}
+
+.intro-hairline.is-out {
+  width: 0px;
+  opacity: 0;
+  transition: width 800ms ease-in, opacity 800ms ease-in;
+}
+
+.intro-sub-blur {
+  opacity: 0;
+  filter: blur(11px);
+  transform: translateY(5px);
+  transition:
+    opacity 1500ms cubic-bezier(0.22, 1, 0.36, 1),
+    filter 1500ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 1500ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.intro-sub-blur.is-in {
+  opacity: 1;
+  filter: blur(0px);
+  transform: translateY(0);
+}
+
+.intro-sub-blur.is-out {
+  opacity: 0;
+  filter: blur(7px);
+  transform: translateY(-2px);
+  transition:
+    opacity 1000ms cubic-bezier(0.4, 0, 0.2, 1),
+    filter 1000ms cubic-bezier(0.4, 0, 0.2, 1),
+    transform 1000ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+

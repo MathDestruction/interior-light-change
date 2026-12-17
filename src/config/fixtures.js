@@ -96,6 +96,8 @@ export const ALL_PRELOAD_IMAGES = [
 export const DESKTOP_SCENE = {
   id: 'desktop',
   isMobile: false,
+  title: 'The Lakeside Room',
+  subtitle: 'Click any light to illuminate · Hold or scroll to dim',
   baseSrc: BASE_IMAGE_SRC,
   baseAlt: 'Dark lakeside living room',
   morningSrc: null,
@@ -191,6 +193,8 @@ export const MOBILE_MOONLIGHT_CONFIG = {
 export const MOBILE_SCENE = {
   id: 'mobile',
   isMobile: true,
+  title: 'The Conservatory',
+  subtitle: 'Tap any light to illuminate · Hold to dim',
   baseSrc: '/assets/mobile/lights/base_off.webp',
   baseAlt: 'Mid-century conservatory reading lounge at night',
   morningSrc: '/assets/mobile/lights/morning.webp',

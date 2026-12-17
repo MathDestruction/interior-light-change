@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { BASE_LQIP_DATA_URI, MOBILE_BASE_LQIP_DATA_URI } from '../config/lqip';
 import { HotspotDimmer } from './HotspotDimmer';
 import { ControlDock } from './ControlDock';
+import { SceneIntroPrompt } from './SceneIntroPrompt';
 
 const LOADER_SIZE = 74;
 const LOADER_CENTER = LOADER_SIZE / 2;
@@ -305,16 +306,15 @@ export function LightingStage({
               );
             })}
 
-            {/* Subtle Onboarding Hint (desktop only; fades out once user interacts) */}
+            {/* Desktop Editorial Scene Intro (above floating dock) */}
             {!isMobile && (
-              <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: !hasInteracted ? 0.78 : 0 }}
-                transition={{ duration: 0.6 }}
-                className="absolute top-5 left-1/2 -translate-x-1/2 z-20 px-3.5 py-1.5 rounded-full bg-black/45 backdrop-blur-md border border-white/10 text-[11px] tracking-wide text-zinc-200 pointer-events-none whitespace-nowrap"
-              >
-                Hover any fixture to toggle or dim · Hold or scroll to adjust brightness
-              </motion.div>
+              <SceneIntroPrompt
+                sceneId={scene.id}
+                title={scene.title}
+                subtitle={scene.subtitle}
+                isMobile={false}
+                hasInteracted={hasInteracted}
+              />
             )}
 
             {/* Desktop Floating Control Dock (inside 16:9 stage) */}
@@ -342,26 +342,35 @@ export function LightingStage({
         )}
       </div>
 
-      {/* Mobile Bottom-Anchored Full-Width Control Dock */}
+      {/* Mobile Editorial Scene Intro + Bottom-Anchored Full-Width Control Dock */}
       {ready && isMobile && (
-        <ControlDock
-          fixtures={fixtures}
-          lightStates={lightStates}
-          allOn={allOn}
-          moonlight={moonlight}
-          muted={muted}
-          isMobile={true}
-          hasDayMode={Boolean(scene.morningSrc)}
-          isMorning={isMorning}
-          timePhase={timePhase}
-          onToggleFixture={onToggleFixture}
-          onSetBrightness={onSetBrightness}
-          onDimmingActiveChange={onDimmingActiveChange}
-          onToggleMaster={onToggleMaster}
-          onSetMoonlight={onSetMoonlight}
-          onToggleMute={onToggleMute}
-          onToggleTimeOfDay={onToggleTimeOfDay}
-        />
+        <>
+          <SceneIntroPrompt
+            sceneId={scene.id}
+            title={scene.title}
+            subtitle={scene.subtitle}
+            isMobile={true}
+            hasInteracted={hasInteracted}
+          />
+          <ControlDock
+            fixtures={fixtures}
+            lightStates={lightStates}
+            allOn={allOn}
+            moonlight={moonlight}
+            muted={muted}
+            isMobile={true}
+            hasDayMode={Boolean(scene.morningSrc)}
+            isMorning={isMorning}
+            timePhase={timePhase}
+            onToggleFixture={onToggleFixture}
+            onSetBrightness={onSetBrightness}
+            onDimmingActiveChange={onDimmingActiveChange}
+            onToggleMaster={onToggleMaster}
+            onSetMoonlight={onSetMoonlight}
+            onToggleMute={onToggleMute}
+            onToggleTimeOfDay={onToggleTimeOfDay}
+          />
+        </>
       )}
     </div>
   );
