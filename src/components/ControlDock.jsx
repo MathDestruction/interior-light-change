@@ -1,9 +1,252 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { FixtureIcon } from './FixtureIcons';
 
 const MINI_R = 17;
 const MINI_C = 2 * Math.PI * MINI_R;
+const HOLD_DELAY_MS = 230;
+const RAMP_SPEED_PER_SEC = 0.55;
+const MIN_BRIGHTNESS = 0.05;
+const MAX_BRIGHTNESS = 1.0;
+
+function DockFixtureButton({
+  fixture,
+  isOn,
+  brightness,
+  isMobile,
+  hovered,
+  onHoverChange,
+  onToggle,
+  onSetBrightness,
+  onDimmingActiveChange,
+}) {
+  const [isHolding, setIsHolding] = useState(false);
+  const [holdDirection, setHoldDirection] = useState(1);
+
+  const holdTimerRef = useRef(null);
+  const rafRef = useRef(null);
+  const lastFrameRef = useRef(0);
+  const didHoldRef = useRef(false);
+  const activePointerIdRef = useRef(null);
+  const nextDirectionRef = useRef(1);
+  const brightnessRef = useRef(brightness);
+  const isOnRef = useRef(isOn);
+
+  useEffect(() => {
+    brightnessRef.current = brightness;
+  }, [brightness]);
+
+  useEffect(() => {
+    isOnRef.current = isOn;
+  }, [isOn]);
+
+  const stopHoldLoop = () => {
+    if (holdTimerRef.current) {
+      clearTimeout(holdTimerRef.current);
+      holdTimerRef.current = null;
+    }
+    if (rafRef.current) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    if (didHoldRef.current) {
+      nextDirectionRef.current = -nextDirectionRef.current;
+      onDimmingActiveChange?.(fixture.id, false);
+    }
+    setIsHolding(false);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
+      if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    };
+  }, []);
+
+  const startRampLoop = (dir) => {
+    lastFrameRef.current = performance.now();
+
+    const step = (now) => {
+      const dt = Math.min((now - lastFrameRef.current) / 1000, 0.05);
+      lastFrameRef.current = now;
+
+      const next = Math.min(
+        MAX_BRIGHTNESS,
+        Math.max(MIN_BRIGHTNESS, brightnessRef.current + dir * RAMP_SPEED_PER_SEC * dt)
+      );
+      brightnessRef.current = next;
+      onSetBrightness(fixture.id, next, true);
+
+      if ((dir > 0 && next < MAX_BRIGHTNESS) || (dir < 0 && next > MIN_BRIGHTNESS)) {
+        rafRef.current = requestAnimationFrame(step);
+      } else {
+        rafRef.current = null;
+      }
+    };
+
+    rafRef.current = requestAnimationFrame(step);
+  };
+
+  const handlePointerDown = (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    e.preventDefault();
+    didHoldRef.current = false;
+    activePointerIdRef.current = e.pointerId;
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore if capture is unavailable
+    }
+
+    holdTimerRef.current = setTimeout(() => {
+      didHoldRef.current = true;
+      setIsHolding(true);
+      onDimmingActiveChange?.(fixture.id, true);
+
+      let dir = nextDirectionRef.current;
+      if (brightnessRef.current >= MAX_BRIGHTNESS - 0.01) dir = -1;
+      if (brightnessRef.current <= MIN_BRIGHTNESS + 0.01) dir = 1;
+      nextDirectionRef.current = dir;
+      setHoldDirection(dir);
+
+      if (!isOnRef.current) {
+        onSetBrightness(fixture.id, brightnessRef.current, true);
+      }
+      startRampLoop(dir);
+    }, HOLD_DELAY_MS);
+  };
+
+  const handlePointerUp = (e) => {
+    if (activePointerIdRef.current !== e.pointerId) return;
+    activePointerIdRef.current = null;
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+
+    const wasHold = didHoldRef.current;
+    stopHoldLoop();
+
+    if (!wasHold) {
+      onToggle(fixture.id);
+    }
+  };
+
+  const handlePointerCancel = () => {
+    activePointerIdRef.current = null;
+    stopHoldLoop();
+  };
+
+  const handleWheel = (e) => {
+    e.preventDefault();
+    const delta = e.deltaY < 0 ? 0.05 : -0.05;
+    if (!isOnRef.current && delta <= 0) return;
+    const next = Math.min(MAX_BRIGHTNESS, Math.max(MIN_BRIGHTNESS, brightnessRef.current + delta));
+    onSetBrightness(fixture.id, next, true);
+  };
+
+  const pct = Math.round(brightness * 100);
+  const dashOffset = MINI_C * (1 - (isOn ? brightness : 0));
+  const showFloatingBadge = isHolding || (!isMobile && hovered);
+
+  return (
+    <div
+      className="relative flex items-center justify-center"
+      onMouseEnter={() => !isMobile && onHoverChange(fixture.id)}
+      onMouseLeave={() => !isMobile && onHoverChange(null)}
+      onWheel={handleWheel}
+    >
+      {/* Floating Readout Pill (desktop hover OR active tap-and-hold dimming on mobile/desktop) */}
+      {showFloatingBadge && (
+        <div className="absolute -top-11 left-1/2 -translate-x-1/2 px-2.5 py-1 rounded-md bg-zinc-950/90 backdrop-blur-md border border-white/14 text-[11px] text-zinc-100 whitespace-nowrap pointer-events-none shadow-xl flex items-center gap-1.5 z-40">
+          {isHolding && (
+            <span className="text-[9px] leading-none text-amber-200/95">
+              {holdDirection > 0 ? '▲' : '▼'}
+            </span>
+          )}
+          <span>{fixture.shortName}</span>
+          <span className="font-mono text-[10px] tabular-nums text-zinc-300">
+            {isOn ? `${pct}%` : 'OFF'}
+          </span>
+          {!isMobile && !isHolding && (
+            <span className="text-[9px] font-mono px-1 rounded bg-white/10 text-zinc-300">
+              {fixture.shortcut}
+            </span>
+          )}
+        </div>
+      )}
+
+      <motion.button
+        type="button"
+        whileHover={isMobile ? undefined : { scale: 1.06 }}
+        animate={{ scale: isHolding ? 1.08 : 1 }}
+        transition={{ type: 'spring', stiffness: 420, damping: 28 }}
+        onContextMenu={(e) => e.preventDefault()}
+        onPointerDown={handlePointerDown}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerCancel}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            onToggle(fixture.id);
+          }
+        }}
+        aria-label={`Toggle or hold to dim ${fixture.name}`}
+        aria-pressed={isOn}
+        className={`relative w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer select-none touch-none ${
+          isOn
+            ? 'text-amber-100 bg-amber-400/12'
+            : 'text-zinc-300 hover:text-zinc-100 hover:bg-white/6'
+        }`}
+      >
+        {/* Mini Circular Progress Ring */}
+        <svg
+          width="38"
+          height="38"
+          viewBox="0 0 38 38"
+          className="absolute inset-0 m-auto pointer-events-none"
+        >
+          <circle
+            cx="19"
+            cy="19"
+            r={MINI_R}
+            fill="none"
+            stroke="rgba(255,255,255,0.1)"
+            strokeWidth="1.25"
+          />
+          {isOn && (
+            <circle
+              cx="19"
+              cy="19"
+              r={MINI_R}
+              fill="none"
+              stroke={fixture.accent}
+              strokeWidth={isHolding ? '2' : '1.5'}
+              strokeLinecap="round"
+              strokeDasharray={MINI_C}
+              strokeDashoffset={dashOffset}
+              transform="rotate(-90 19 19)"
+              style={{
+                filter: `drop-shadow(0 0 ${isHolding ? '6px' : '4px'} ${fixture.accent})`,
+                transition: isHolding ? 'none' : 'stroke-dashoffset 120ms ease-out',
+              }}
+            />
+          )}
+        </svg>
+
+        <FixtureIcon id={fixture.id} className="w-[17px] h-[17px] relative z-10" />
+
+        {/* Active Warm Dot */}
+        <span
+          className={`absolute bottom-1 w-1 h-1 rounded-full transition-opacity ${
+            isOn ? 'opacity-100 bg-amber-300 shadow-[0_0_6px_#fcd34d]' : 'opacity-0'
+          }`}
+        />
+      </motion.button>
+    </div>
+  );
+}
 
 export function ControlDock({
   fixtures,
@@ -17,6 +260,7 @@ export function ControlDock({
   timePhase = 'night',
   onToggleFixture,
   onSetBrightness,
+  onDimmingActiveChange,
   onToggleMaster,
   onSetMoonlight,
   onToggleMute,
@@ -24,15 +268,6 @@ export function ControlDock({
 }) {
   const [hoveredId, setHoveredId] = useState(null);
   const lastMoonRef = useRef(isMobile ? 0.2 : 0.25);
-
-  const handleDockWheel = (e, fixture) => {
-    e.preventDefault();
-    const state = lightStates[fixture.id];
-    const delta = e.deltaY < 0 ? 0.05 : -0.05;
-    if (!state.isOn && delta <= 0) return;
-    const next = Math.min(1, Math.max(0.05, state.brightness + delta));
-    onSetBrightness(fixture.id, next, true);
-  };
 
   const handleMoonClick = () => {
     if (moonlight > 0.01) {
@@ -51,88 +286,19 @@ export function ControlDock({
 
   const fixtureButtons = fixtures.map((fixture) => {
     const { isOn, brightness } = lightStates[fixture.id];
-    const pct = Math.round(brightness * 100);
-    const dashOffset = MINI_C * (1 - (isOn ? brightness : 0));
-
     return (
-      <div
+      <DockFixtureButton
         key={fixture.id}
-        className="relative flex items-center justify-center"
-        onMouseEnter={() => !isMobile && setHoveredId(fixture.id)}
-        onMouseLeave={() => !isMobile && setHoveredId(null)}
-        onWheel={(e) => handleDockWheel(e, fixture)}
-      >
-        {/* Subtle Floating Tooltip (desktop hover) */}
-        {!isMobile && hoveredId === fixture.id && (
-          <div className="absolute -top-11 left-1/2 -translate-x-1/2 px-2.5 py-1 rounded-md bg-zinc-950/90 backdrop-blur-md border border-white/12 text-[11px] text-zinc-100 whitespace-nowrap pointer-events-none shadow-xl flex items-center gap-1.5">
-            <span>{fixture.shortName}</span>
-            <span className="font-mono text-[10px] text-zinc-400">
-              {isOn ? `${pct}%` : 'OFF'}
-            </span>
-            <span className="text-[9px] font-mono px-1 rounded bg-white/10 text-zinc-300">
-              {fixture.shortcut}
-            </span>
-          </div>
-        )}
-
-        <motion.button
-          type="button"
-          whileHover={isMobile ? undefined : { scale: 1.06 }}
-          whileTap={{ scale: 0.92 }}
-          onClick={() => onToggleFixture(fixture.id)}
-          aria-label={`Toggle ${fixture.name}`}
-          aria-pressed={isOn}
-          className={`relative w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
-            isOn
-              ? 'text-amber-100 bg-amber-400/12'
-              : 'text-zinc-300 hover:text-zinc-100 hover:bg-white/6'
-          }`}
-        >
-          {/* Mini Circular Progress Ring */}
-          <svg
-            width="38"
-            height="38"
-            viewBox="0 0 38 38"
-            className="absolute inset-0 m-auto pointer-events-none"
-          >
-            <circle
-              cx="19"
-              cy="19"
-              r={MINI_R}
-              fill="none"
-              stroke="rgba(255,255,255,0.1)"
-              strokeWidth="1.25"
-            />
-            {isOn && (
-              <circle
-                cx="19"
-                cy="19"
-                r={MINI_R}
-                fill="none"
-                stroke={fixture.accent}
-                strokeWidth="1.5"
-                strokeLinecap="round"
-                strokeDasharray={MINI_C}
-                strokeDashoffset={dashOffset}
-                transform="rotate(-90 19 19)"
-                style={{
-                  filter: `drop-shadow(0 0 4px ${fixture.accent})`,
-                  transition: 'stroke-dashoffset 120ms ease-out',
-                }}
-              />
-            )}
-          </svg>
-
-          <FixtureIcon id={fixture.id} className="w-[17px] h-[17px] relative z-10" />
-
-          {/* Active Warm Dot */}
-          <span
-            className={`absolute bottom-1 w-1 h-1 rounded-full transition-opacity ${
-              isOn ? 'opacity-100 bg-amber-300 shadow-[0_0_6px_#fcd34d]' : 'opacity-0'
-            }`}
-          />
-        </motion.button>
-      </div>
+        fixture={fixture}
+        isOn={isOn}
+        brightness={brightness}
+        isMobile={isMobile}
+        hovered={hoveredId === fixture.id}
+        onHoverChange={setHoveredId}
+        onToggle={onToggleFixture}
+        onSetBrightness={onSetBrightness}
+        onDimmingActiveChange={onDimmingActiveChange}
+      />
     );
   });
 
@@ -152,7 +318,7 @@ export function ControlDock({
         transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
         className="fixed bottom-0 left-1/2 -translate-x-1/2 z-30 w-full max-w-[56.25dvh] flex flex-col gap-2.5 px-4 pt-3 pb-[max(14px,env(safe-area-inset-bottom))] rounded-t-[26px] rounded-b-none bg-zinc-950/25 backdrop-blur-md border-t border-x border-white/14 border-b-0 shadow-[0_-10px_32px_rgba(0,0,0,0.45)]"
       >
-        {/* Row 1: 5 Fixture Toggles + Master Power */}
+        {/* Row 1: 5 Fixture Toggles (tap to toggle, press-and-hold to dim) + Master Power */}
         <div className="flex items-center justify-between gap-1.5">
           <div className="flex items-center justify-between flex-1 gap-1">
             {fixtureButtons}
@@ -243,7 +409,7 @@ export function ControlDock({
       transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
       className="absolute bottom-5 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 px-3 py-2 rounded-full bg-zinc-950/72 backdrop-blur-md border border-white/12 shadow-[0_14px_40px_rgba(0,0,0,0.65)]"
     >
-      {/* 5 Individual Fixture Buttons */}
+      {/* 5 Individual Fixture Buttons (click to toggle, hold or scroll to dim) */}
       <div className="flex items-center gap-1">{fixtureButtons}</div>
 
       {/* Subtle Divider */}

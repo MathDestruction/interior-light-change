@@ -331,6 +331,7 @@ export function LightingStage({
                 timePhase={timePhase}
                 onToggleFixture={onToggleFixture}
                 onSetBrightness={onSetBrightness}
+                onDimmingActiveChange={onDimmingActiveChange}
                 onToggleMaster={onToggleMaster}
                 onSetMoonlight={onSetMoonlight}
                 onToggleMute={onToggleMute}
@@ -355,6 +356,7 @@ export function LightingStage({
           timePhase={timePhase}
           onToggleFixture={onToggleFixture}
           onSetBrightness={onSetBrightness}
+          onDimmingActiveChange={onDimmingActiveChange}
           onToggleMaster={onToggleMaster}
           onSetMoonlight={onSetMoonlight}
           onToggleMute={onToggleMute}
