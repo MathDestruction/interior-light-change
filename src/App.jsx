@@ -262,14 +262,14 @@ export default function App() {
           return next;
         });
 
-        // Phase 2: once interior lamps have faded, brighten into morning sunlight
+        // Phase 2: gently overlap sunrise fade as the last embers dim out
         const t1 = setTimeout(() => {
           setIsMorning(true);
           setTimePhase('morning');
-        }, 950);
+        }, 850);
         const t2 = setTimeout(() => {
           setIsSlowDimming(false);
-        }, 2550);
+        }, 3650);
         transitionTimersRef.current = [t1, t2];
       } else {
         savedNightLightsRef.current = null;
@@ -294,16 +294,16 @@ export default function App() {
             }
             return next;
           });
-        }, 850);
+        }, 1250);
         const t2 = setTimeout(() => {
           setIsSlowDimming(false);
           setTimePhase('night');
-        }, 2050);
+        }, 2500);
         transitionTimersRef.current = [t1, t2];
       } else {
         const t1 = setTimeout(() => {
           setTimePhase('night');
-        }, 1350);
+        }, 2200);
         transitionTimersRef.current = [t1];
       }
     }

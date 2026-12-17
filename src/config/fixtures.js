@@ -185,7 +185,7 @@ export const MOBILE_MOONLIGHT_CONFIG = {
   id: 'moonlight',
   name: 'Ambient Night',
   deltaSrc: '/assets/mobile/lights/delta_moonlight.webp',
-  defaultBrightness: 0.55,
+  defaultBrightness: 0.2,
 };
 
 export const MOBILE_SCENE = {

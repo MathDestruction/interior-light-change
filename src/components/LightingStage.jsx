@@ -86,12 +86,16 @@ export function LightingStage({
   const loaderPct = Math.round(clampedProgress * 100);
 
   return (
-    <div className="w-screen h-[100dvh] bg-[#0a0a0a] flex items-center justify-center overflow-hidden select-none">
-      {/* Locked 9:16 Mobile Stage OR Locked 16:9 Desktop Architectural Stage */}
+    <div
+      className={`w-screen h-[100dvh] bg-[#0a0a0a] flex justify-center overflow-hidden select-none ${
+        isMobile ? 'items-start' : 'items-center'
+      }`}
+    >
+      {/* Locked 9:16 Mobile Stage (anchored to top) OR Locked 16:9 Desktop Architectural Stage */}
       <div
         className={
           isMobile
-            ? 'relative h-full w-full max-w-[56.25dvh] max-h-[177.778vw] aspect-[9/16] bg-[#08080a] overflow-hidden shadow-[0_0_120px_rgba(0,0,0,0.95)]'
+            ? 'relative w-full max-w-[56.25dvh] max-h-[100dvh] aspect-[9/16] bg-[#08080a] overflow-hidden shadow-[0_0_120px_rgba(0,0,0,0.95)]'
             : 'relative w-full max-w-[177.778vh] aspect-video bg-[#08080a] overflow-hidden shadow-[0_0_120px_rgba(0,0,0,0.95)]'
         }
         style={{ isolation: 'isolate' }}
@@ -185,7 +189,7 @@ export function LightingStage({
             );
           })}
 
-          {/* 2K Soft Morning Sunlight Overlay (Night <-> Morning transition) */}
+          {/* 2K Soft Morning Sunlight Overlay (gentle, silky Night <-> Morning fade) */}
           {scene.morningSrc && (
             <img
               src={scene.morningSrc}
@@ -193,7 +197,7 @@ export function LightingStage({
               draggable={false}
               style={{
                 opacity: isMorning ? 1 : 0,
-                transition: `opacity ${isMorning ? '1600ms' : '1350ms'} cubic-bezier(0.22, 1, 0.36, 1)`,
+                transition: `opacity ${isMorning ? '2800ms' : '2200ms'} cubic-bezier(0.37, 0, 0.63, 1)`,
                 willChange: 'opacity',
               }}
               className="absolute inset-0 w-full h-full object-cover pointer-events-none"
@@ -301,39 +305,62 @@ export function LightingStage({
               );
             })}
 
-            {/* Subtle Onboarding Hint (fades out once user interacts) */}
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: !hasInteracted ? 0.78 : 0 }}
-              transition={{ duration: 0.6 }}
-              className="absolute top-5 left-1/2 -translate-x-1/2 z-20 px-3.5 py-1.5 rounded-full bg-black/45 backdrop-blur-md border border-white/10 text-[11px] tracking-wide text-zinc-200 pointer-events-none whitespace-nowrap"
-            >
-              {isMobile
-                ? 'Tap any light to toggle · Hold to dim'
-                : 'Hover any fixture to toggle or dim · Hold or scroll to adjust brightness'}
-            </motion.div>
+            {/* Subtle Onboarding Hint (desktop only; fades out once user interacts) */}
+            {!isMobile && (
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: !hasInteracted ? 0.78 : 0 }}
+                transition={{ duration: 0.6 }}
+                className="absolute top-5 left-1/2 -translate-x-1/2 z-20 px-3.5 py-1.5 rounded-full bg-black/45 backdrop-blur-md border border-white/10 text-[11px] tracking-wide text-zinc-200 pointer-events-none whitespace-nowrap"
+              >
+                Hover any fixture to toggle or dim · Hold or scroll to adjust brightness
+              </motion.div>
+            )}
 
-            {/* Bottom Floating Control Dock */}
-            <ControlDock
-              fixtures={fixtures}
-              lightStates={lightStates}
-              allOn={allOn}
-              moonlight={moonlight}
-              muted={muted}
-              isMobile={isMobile}
-              hasDayMode={Boolean(scene.morningSrc)}
-              isMorning={isMorning}
-              timePhase={timePhase}
-              onToggleFixture={onToggleFixture}
-              onSetBrightness={onSetBrightness}
-              onToggleMaster={onToggleMaster}
-              onSetMoonlight={onSetMoonlight}
-              onToggleMute={onToggleMute}
-              onToggleTimeOfDay={onToggleTimeOfDay}
-            />
+            {/* Desktop Floating Control Dock (inside 16:9 stage) */}
+            {!isMobile && (
+              <ControlDock
+                fixtures={fixtures}
+                lightStates={lightStates}
+                allOn={allOn}
+                moonlight={moonlight}
+                muted={muted}
+                isMobile={false}
+                hasDayMode={Boolean(scene.morningSrc)}
+                isMorning={isMorning}
+                timePhase={timePhase}
+                onToggleFixture={onToggleFixture}
+                onSetBrightness={onSetBrightness}
+                onToggleMaster={onToggleMaster}
+                onSetMoonlight={onSetMoonlight}
+                onToggleMute={onToggleMute}
+                onToggleTimeOfDay={onToggleTimeOfDay}
+              />
+            )}
           </>
         )}
       </div>
+
+      {/* Mobile Bottom-Anchored Full-Width Control Dock */}
+      {ready && isMobile && (
+        <ControlDock
+          fixtures={fixtures}
+          lightStates={lightStates}
+          allOn={allOn}
+          moonlight={moonlight}
+          muted={muted}
+          isMobile={true}
+          hasDayMode={Boolean(scene.morningSrc)}
+          isMorning={isMorning}
+          timePhase={timePhase}
+          onToggleFixture={onToggleFixture}
+          onSetBrightness={onSetBrightness}
+          onToggleMaster={onToggleMaster}
+          onSetMoonlight={onSetMoonlight}
+          onToggleMute={onToggleMute}
+          onToggleTimeOfDay={onToggleTimeOfDay}
+        />
+      )}
     </div>
   );
 }
