@@ -1,0 +1,402 @@
+{
+  "resolution": {
+    "width": 1440,
+    "height": 2560
+  },
+  "fixtures": [
+    {
+      "id": "sconces",
+      "name": "Pleated Wall Sconces",
+      "short": "Sconces"
+    },
+    {
+      "id": "floor",
+      "name": "Sage Dome Floor Lamp",
+      "short": "Floor"
+    },
+    {
+      "id": "pendant",
+      "name": "Opal-Glass Pendant",
+      "short": "Pendant"
+    },
+    {
+      "id": "table",
+      "name": "Terracotta Table Lamp",
+      "short": "Table"
+    },
+    {
+      "id": "candle",
+      "name": "Brass Candle Lantern",
+      "short": "Candle"
+    }
+  ],
+  "combinations": [
+    {
+      "bits": "00000",
+      "active": [],
+      "title": "All Lights Off",
+      "label": "[00000] All Lights Off",
+      "filename": "combo_00000_all_off.webp",
+      "src": "/assets/mobile/combinations/combo_00000_all_off.webp"
+    },
+    {
+      "bits": "00001",
+      "active": [
+        "candle"
+      ],
+      "title": "Candle",
+      "label": "[00001] Candle",
+      "filename": "combo_00001_candle.webp",
+      "src": "/assets/mobile/combinations/combo_00001_candle.webp"
+    },
+    {
+      "bits": "00010",
+      "active": [
+        "table"
+      ],
+      "title": "Table",
+      "label": "[00010] Table",
+      "filename": "combo_00010_table.webp",
+      "src": "/assets/mobile/combinations/combo_00010_table.webp"
+    },
+    {
+      "bits": "00011",
+      "active": [
+        "table",
+        "candle"
+      ],
+      "title": "Table + Candle",
+      "label": "[00011] Table + Candle",
+      "filename": "combo_00011_table_candle.webp",
+      "src": "/assets/mobile/combinations/combo_00011_table_candle.webp"
+    },
+    {
+      "bits": "00100",
+      "active": [
+        "pendant"
+      ],
+      "title": "Pendant",
+      "label": "[00100] Pendant",
+      "filename": "combo_00100_pendant.webp",
+      "src": "/assets/mobile/combinations/combo_00100_pendant.webp"
+    },
+    {
+      "bits": "00101",
+      "active": [
+        "pendant",
+        "candle"
+      ],
+      "title": "Pendant + Candle",
+      "label": "[00101] Pendant + Candle",
+      "filename": "combo_00101_pendant_candle.webp",
+      "src": "/assets/mobile/combinations/combo_00101_pendant_candle.webp"
+    },
+    {
+      "bits": "00110",
+      "active": [
+        "pendant",
+        "table"
+      ],
+      "title": "Pendant + Table",
+      "label": "[00110] Pendant + Table",
+      "filename": "combo_00110_pendant_table.webp",
+      "src": "/assets/mobile/combinations/combo_00110_pendant_table.webp"
+    },
+    {
+      "bits": "00111",
+      "active": [
+        "pendant",
+        "table",
+        "candle"
+      ],
+      "title": "Pendant + Table + Candle",
+      "label": "[00111] Pendant + Table + Candle",
+      "filename": "combo_00111_pendant_table_candle.webp",
+      "src": "/assets/mobile/combinations/combo_00111_pendant_table_candle.webp"
+    },
+    {
+      "bits": "01000",
+      "active": [
+        "floor"
+      ],
+      "title": "Floor",
+      "label": "[01000] Floor",
+      "filename": "combo_01000_floor.webp",
+      "src": "/assets/mobile/combinations/combo_01000_floor.webp"
+    },
+    {
+      "bits": "01001",
+      "active": [
+        "floor",
+        "candle"
+      ],
+      "title": "Floor + Candle",
+      "label": "[01001] Floor + Candle",
+      "filename": "combo_01001_floor_candle.webp",
+      "src": "/assets/mobile/combinations/combo_01001_floor_candle.webp"
+    },
+    {
+      "bits": "01010",
+      "active": [
+        "floor",
+        "table"
+      ],
+      "title": "Floor + Table",
+      "label": "[01010] Floor + Table",
+      "filename": "combo_01010_floor_table.webp",
+      "src": "/assets/mobile/combinations/combo_01010_floor_table.webp"
+    },
+    {
+      "bits": "01011",
+      "active": [
+        "floor",
+        "table",
+        "candle"
+      ],
+      "title": "Floor + Table + Candle",
+      "label": "[01011] Floor + Table + Candle",
+      "filename": "combo_01011_floor_table_candle.webp",
+      "src": "/assets/mobile/combinations/combo_01011_floor_table_candle.webp"
+    },
+    {
+      "bits": "01100",
+      "active": [
+        "floor",
+        "pendant"
+      ],
+      "title": "Floor + Pendant",
+      "label": "[01100] Floor + Pendant",
+      "filename": "combo_01100_floor_pendant.webp",
+      "src": "/assets/mobile/combinations/combo_01100_floor_pendant.webp"
+    },
+    {
+      "bits": "01101",
+      "active": [
+        "floor",
+        "pendant",
+        "candle"
+      ],
+      "title": "Floor + Pendant + Candle",
+      "label": "[01101] Floor + Pendant + Candle",
+      "filename": "combo_01101_floor_pendant_candle.webp",
+      "src": "/assets/mobile/combinations/combo_01101_floor_pendant_candle.webp"
+    },
+    {
+      "bits": "01110",
+      "active": [
+        "floor",
+        "pendant",
+        "table"
+      ],
+      "title": "Floor + Pendant + Table",
+      "label": "[01110] Floor + Pendant + Table",
+      "filename": "combo_01110_floor_pendant_table.webp",
+      "src": "/assets/mobile/combinations/combo_01110_floor_pendant_table.webp"
+    },
+    {
+      "bits": "01111",
+      "active": [
+        "floor",
+        "pendant",
+        "table",
+        "candle"
+      ],
+      "title": "Floor + Pendant + Table + Candle",
+      "label": "[01111] Floor + Pendant + Table + Candle",
+      "filename": "combo_01111_floor_pendant_table_candle.webp",
+      "src": "/assets/mobile/combinations/combo_01111_floor_pendant_table_candle.webp"
+    },
+    {
+      "bits": "10000",
+      "active": [
+        "sconces"
+      ],
+      "title": "Sconces",
+      "label": "[10000] Sconces",
+      "filename": "combo_10000_sconces.webp",
+      "src": "/assets/mobile/combinations/combo_10000_sconces.webp"
+    },
+    {
+      "bits": "10001",
+      "active": [
+        "sconces",
+        "candle"
+      ],
+      "title": "Sconces + Candle",
+      "label": "[10001] Sconces + Candle",
+      "filename": "combo_10001_sconces_candle.webp",
+      "src": "/assets/mobile/combinations/combo_10001_sconces_candle.webp"
+    },
+    {
+      "bits": "10010",
+      "active": [
+        "sconces",
+        "table"
+      ],
+      "title": "Sconces + Table",
+      "label": "[10010] Sconces + Table",
+      "filename": "combo_10010_sconces_table.webp",
+      "src": "/assets/mobile/combinations/combo_10010_sconces_table.webp"
+    },
+    {
+      "bits": "10011",
+      "active": [
+        "sconces",
+        "table",
+        "candle"
+      ],
+      "title": "Sconces + Table + Candle",
+      "label": "[10011] Sconces + Table + Candle",
+      "filename": "combo_10011_sconces_table_candle.webp",
+      "src": "/assets/mobile/combinations/combo_10011_sconces_table_candle.webp"
+    },
+    {
+      "bits": "10100",
+      "active": [
+        "sconces",
+        "pendant"
+      ],
+      "title": "Sconces + Pendant",
+      "label": "[10100] Sconces + Pendant",
+      "filename": "combo_10100_sconces_pendant.webp",
+      "src": "/assets/mobile/combinations/combo_10100_sconces_pendant.webp"
+    },
+    {
+      "bits": "10101",
+      "active": [
+        "sconces",
+        "pendant",
+        "candle"
+      ],
+      "title": "Sconces + Pendant + Candle",
+      "label": "[10101] Sconces + Pendant + Candle",
+      "filename": "combo_10101_sconces_pendant_candle.webp",
+      "src": "/assets/mobile/combinations/combo_10101_sconces_pendant_candle.webp"
+    },
+    {
+      "bits": "10110",
+      "active": [
+        "sconces",
+        "pendant",
+        "table"
+      ],
+      "title": "Sconces + Pendant + Table",
+      "label": "[10110] Sconces + Pendant + Table",
+      "filename": "combo_10110_sconces_pendant_table.webp",
+      "src": "/assets/mobile/combinations/combo_10110_sconces_pendant_table.webp"
+    },
+    {
+      "bits": "10111",
+      "active": [
+        "sconces",
+        "pendant",
+        "table",
+        "candle"
+      ],
+      "title": "Sconces + Pendant + Table + Candle",
+      "label": "[10111] Sconces + Pendant + Table + Candle",
+      "filename": "combo_10111_sconces_pendant_table_candle.webp",
+      "src": "/assets/mobile/combinations/combo_10111_sconces_pendant_table_candle.webp"
+    },
+    {
+      "bits": "11000",
+      "active": [
+        "sconces",
+        "floor"
+      ],
+      "title": "Sconces + Floor",
+      "label": "[11000] Sconces + Floor",
+      "filename": "combo_11000_sconces_floor.webp",
+      "src": "/assets/mobile/combinations/combo_11000_sconces_floor.webp"
+    },
+    {
+      "bits": "11001",
+      "active": [
+        "sconces",
+        "floor",
+        "candle"
+      ],
+      "title": "Sconces + Floor + Candle",
+      "label": "[11001] Sconces + Floor + Candle",
+      "filename": "combo_11001_sconces_floor_candle.webp",
+      "src": "/assets/mobile/combinations/combo_11001_sconces_floor_candle.webp"
+    },
+    {
+      "bits": "11010",
+      "active": [
+        "sconces",
+        "floor",
+        "table"
+      ],
+      "title": "Sconces + Floor + Table",
+      "label": "[11010] Sconces + Floor + Table",
+      "filename": "combo_11010_sconces_floor_table.webp",
+      "src": "/assets/mobile/combinations/combo_11010_sconces_floor_table.webp"
+    },
+    {
+      "bits": "11011",
+      "active": [
+        "sconces",
+        "floor",
+        "table",
+        "candle"
+      ],
+      "title": "Sconces + Floor + Table + Candle",
+      "label": "[11011] Sconces + Floor + Table + Candle",
+      "filename": "combo_11011_sconces_floor_table_candle.webp",
+      "src": "/assets/mobile/combinations/combo_11011_sconces_floor_table_candle.webp"
+    },
+    {
+      "bits": "11100",
+      "active": [
+        "sconces",
+        "floor",
+        "pendant"
+      ],
+      "title": "Sconces + Floor + Pendant",
+      "label": "[11100] Sconces + Floor + Pendant",
+      "filename": "combo_11100_sconces_floor_pendant.webp",
+      "src": "/assets/mobile/combinations/combo_11100_sconces_floor_pendant.webp"
+    },
+    {
+      "bits": "11101",
+      "active": [
+        "sconces",
+        "floor",
+        "pendant",
+        "candle"
+      ],
+      "title": "Sconces + Floor + Pendant + Candle",
+      "label": "[11101] Sconces + Floor + Pendant + Candle",
+      "filename": "combo_11101_sconces_floor_pendant_candle.webp",
+      "src": "/assets/mobile/combinations/combo_11101_sconces_floor_pendant_candle.webp"
+    },
+    {
+      "bits": "11110",
+      "active": [
+        "sconces",
+        "floor",
+        "pendant",
+        "table"
+      ],
+      "title": "Sconces + Floor + Pendant + Table",
+      "label": "[11110] Sconces + Floor + Pendant + Table",
+      "filename": "combo_11110_sconces_floor_pendant_table.webp",
+      "src": "/assets/mobile/combinations/combo_11110_sconces_floor_pendant_table.webp"
+    },
+    {
+      "bits": "11111",
+      "active": [
+        "sconces",
+        "floor",
+        "pendant",
+        "table",
+        "candle"
+      ],
+      "title": "All 5 Lights On",
+      "label": "[11111] All 5 Lights On",
+      "filename": "combo_11111_all_on.webp",
+      "src": "/assets/mobile/combinations/combo_11111_all_on.webp"
+    }
+  ]
+}

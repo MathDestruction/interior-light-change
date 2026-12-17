@@ -61,6 +61,20 @@ export function FixtureIcon({ id, className = 'w-4 h-4' }) {
           <path d="M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z" />
         </svg>
       );
+    case 'sun':
+      return (
+        <svg {...common}>
+          <circle cx="12" cy="12" r="4" />
+          <line x1="12" y1="3" x2="12" y2="5.2" />
+          <line x1="12" y1="18.8" x2="12" y2="21" />
+          <line x1="3" y1="12" x2="5.2" y2="12" />
+          <line x1="18.8" y1="12" x2="21" y2="12" />
+          <line x1="5.6" y1="5.6" x2="7.2" y2="7.2" />
+          <line x1="16.8" y1="16.8" x2="18.4" y2="18.4" />
+          <line x1="18.4" y1="5.6" x2="16.8" y2="7.2" />
+          <line x1="7.2" y1="16.8" x2="5.6" y2="18.4" />
+        </svg>
+      );
     case 'power':
       return (
         <svg {...common}>
