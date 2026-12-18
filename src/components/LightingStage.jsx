@@ -131,21 +131,47 @@ export function LightingStage({
             className="additive-layer absolute inset-0 w-full h-full object-cover pointer-events-none"
           />
 
-          {/* 5 Independent Additive Fixture Delta Layers (2-stage: 0–50% base, 50–100% filmic boost) */}
+          {/* 5 Independent Additive Fixture Delta Layers (0–50% normal pass, 50–100% bright pass crossfade or filmic boost) */}
           {fixtures.map((fixture) => {
             const { isOn, brightness } = lightStates[fixture.id];
             const isActivelyDimming = Boolean(dimmingMap[fixture.id]);
             const isCandleFlickering =
               fixture.id === 'candle' && isOn && !isMorning && candleSettled && !candleDimming;
+            const hasBrightPass = Boolean(fixture.brightDeltaSrc);
 
-            // 0% -> 50% drives Layer 1 from 0 -> 1.0 (so 50% = original full light pass)
-            const rawBase = isOn ? Math.min(1, brightness * 2) : 0;
-            // 50% -> 100% adds Layer 2 via `screen` (0 -> 0.85) with subtle 1.2px bloom blur
-            const rawBoost = isOn ? Math.max(0, (brightness - 0.5) * 2) * 0.85 : 0;
+            let rawBase = 0;
+            let rawBoost = 0;
+
+            if (hasBrightPass) {
+              // Dedicated bright light pass:
+              // 0% -> 50% ramps normal delta 0 -> 1.0
+              // 50% -> 100% crossfades normal delta (1 -> 0) into bright delta (0 -> 1)
+              if (isOn) {
+                if (brightness <= 0.5) {
+                  rawBase = brightness * 2;
+                  rawBoost = 0;
+                } else {
+                  const t = (brightness - 0.5) * 2;
+                  rawBase = 1 - t;
+                  rawBoost = t;
+                }
+              }
+            } else {
+              // Fallback filmic boost (desktop): 0% -> 50% drives Layer 1 (0 -> 1.0),
+              // 50% -> 100% layers a 1.2px-blurred screen boost pass (0 -> 0.85)
+              rawBase = isOn ? Math.min(1, brightness * 2) : 0;
+              rawBoost = isOn ? Math.max(0, (brightness - 0.5) * 2) * 0.85 : 0;
+            }
 
             const baseOpacity = isCandleFlickering ? rawBase * candleFlicker.base : rawBase;
             const boostOpacity = isCandleFlickering
-              ? Math.min(1, rawBoost + candleFlicker.boost * Math.min(1, brightness * 1.6))
+              ? Math.min(
+                  1,
+                  rawBoost +
+                    candleFlicker.boost *
+                      (hasBrightPass ? 0.45 : 1) *
+                      Math.min(1, brightness * 1.6)
+                )
               : rawBoost;
 
             // Zero-lag while dimming, slow choreographed fade during Night <-> Morning, incandescent curve on toggle
@@ -169,23 +195,36 @@ export function LightingStage({
                   draggable={false}
                   style={{
                     opacity: baseOpacity,
+                    willChange: 'opacity',
                     transition,
                   }}
                   className="additive-layer absolute inset-0 w-full h-full object-cover pointer-events-none"
                 />
                 <img
-                  src={fixture.deltaSrc}
+                  src={hasBrightPass ? fixture.brightDeltaSrc : fixture.deltaSrc}
                   alt=""
                   aria-hidden="true"
                   draggable={false}
-                  style={{
-                    opacity: boostOpacity,
-                    mixBlendMode: 'screen',
-                    filter: 'blur(1.2px)',
-                    willChange: 'opacity',
-                    transition,
-                  }}
-                  className="absolute inset-0 w-full h-full object-cover pointer-events-none"
+                  style={
+                    hasBrightPass
+                      ? {
+                          opacity: boostOpacity,
+                          willChange: 'opacity',
+                          transition,
+                        }
+                      : {
+                          opacity: boostOpacity,
+                          mixBlendMode: 'screen',
+                          filter: 'blur(1.2px)',
+                          willChange: 'opacity',
+                          transition,
+                        }
+                  }
+                  className={
+                    hasBrightPass
+                      ? 'additive-layer absolute inset-0 w-full h-full object-cover pointer-events-none'
+                      : 'absolute inset-0 w-full h-full object-cover pointer-events-none'
+                  }
                 />
               </React.Fragment>
             );

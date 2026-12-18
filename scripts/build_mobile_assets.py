@@ -110,6 +110,92 @@ def compute_clean_delta(
     return Image.composite(raw_delta, black, gate)
 
 
+def compute_clean_bright_delta(
+    base_img: Image.Image,
+    lit_img: Image.Image,
+    low_thresh: float = 3.5,
+    high_thresh: float = 11.0,
+    blur_radius: float = 4.5,
+    tail_blur: float = 1.6,
+) -> Image.Image:
+    """Compute a denoised sRGB additive delta map for 100%-brightness passes.
+
+    Applies gentle Gaussian smoothing exclusively in faint falloff tails
+    (energy < 25) to suppress AI/JPEG speckle while keeping bright highlights,
+    textures, and glass reflections razor-sharp.
+    """
+    raw_delta = ImageChops.subtract(lit_img, base_img)
+
+    r, g, b = raw_delta.split()
+    max_ch = ImageChops.lighter(ImageChops.lighter(r, g), b)
+    smooth_energy = max_ch.filter(ImageFilter.GaussianBlur(radius=blur_radius))
+    direct_scaled = max_ch.point(lambda v: int(round(v * 0.55)))
+    energy = ImageChops.lighter(smooth_energy, direct_scaled)
+
+    def _gate_val(v: int) -> int:
+        t = max(0.0, min(1.0, (v - low_thresh) / max(1e-6, high_thresh - low_thresh)))
+        s = t * t * (3.0 - 2.0 * t)
+        return int(round(s * 255.0))
+
+    gate = energy.point(_gate_val)
+
+    soft_delta = raw_delta.filter(ImageFilter.GaussianBlur(radius=tail_blur))
+
+    def _detail_weight(v: int) -> int:
+        t = max(0.0, min(1.0, (v - 7.0) / 18.0))
+        s = t * t * (3.0 - 2.0 * t)
+        return int(round(s * 255.0))
+
+    detail_mask = energy.point(_detail_weight)
+    denoised_delta = Image.composite(raw_delta, soft_delta, detail_mask)
+
+    black = Image.new("RGB", raw_delta.size, (0, 0, 0))
+    return Image.composite(denoised_delta, black, gate)
+
+
+def align_pendant_skylight_reflection(
+    delta_bright: Image.Image,
+    delta_normal: Image.Image,
+    boost_gain: float = 1.38,
+) -> Image.Image:
+    """Lock the pendant's skylight glass reflection to the exact pixel position
+    of the normal pass so crossfading 50% -> 100% never produces a shifted or
+    double reflection in the upper-right skylight panes."""
+    w, h = delta_bright.size
+    black = Image.new("RGB", (w, h), (0, 0, 0))
+
+    # Mask out any shifted reflection in the lower skylight pane
+    erase_mask = Image.new("L", (w, h), 0)
+    draw_erase = ImageDraw.Draw(erase_mask)
+    draw_erase.ellipse(
+        [int(w * 0.74), int(h * 0.095), int(w * 0.92), int(h * 0.195)],
+        fill=255,
+    )
+    erase_mask = erase_mask.filter(ImageFilter.GaussianBlur(radius=max(4.0, w * 0.0095)))
+    cleaned = Image.composite(black, delta_bright, erase_mask)
+
+    # Composite a smoothly brightened copy of the normal pass's exact top-pane reflection
+    refl_mask = Image.new("L", (w, h), 0)
+    draw_refl = ImageDraw.Draw(refl_mask)
+    draw_refl.ellipse(
+        [int(w * 0.71), int(h * 0.005), int(w * 0.87), int(h * 0.095)],
+        fill=255,
+    )
+    refl_mask = refl_mask.filter(ImageFilter.GaussianBlur(radius=max(3.5, w * 0.008)))
+    normal_boosted = delta_normal.point(lambda v: min(255, int(round(v * boost_gain))))
+    return Image.composite(normal_boosted, cleaned, refl_mask)
+
+
+def neutralize_floor_color(delta_bright: Image.Image) -> Image.Image:
+    """Shift the bright floor lamp delta in linear light from warm amber toward
+    a crisp, soft-neutral reading white (~3800K) while preserving luminance."""
+    r_lut = _build_linear_scale_lut(0.78)
+    g_lut = _build_linear_scale_lut(1.16)
+    b_lut = _build_linear_scale_lut(1.88)
+    r_ch, g_ch, b_ch = delta_bright.split()
+    return Image.merge("RGB", (r_ch.point(r_lut), g_ch.point(g_lut), b_ch.point(b_lut)))
+
+
 def upscale_2k(img: Image.Image) -> Image.Image:
     """Upscale to exact 9:16 2K (1440x2560) with subtle photographic micro-contrast."""
     if img.size != TARGET_SIZE:
@@ -235,6 +321,25 @@ def main() -> None:
         print(
             f"Saved {delta_webp} ({delta_webp.stat().st_size / 1024:.1f} KB) | "
             f"mean delta luma={mean_luma(delta_img):.2f}"
+        )
+
+    # 3b. Dedicated 100%-brightness delta passes (if generated)
+    for key, label, _ in FIXTURES:
+        bright_path = args.source_dir / f"lit_{key}_bright.jpg"
+        if not bright_path.exists():
+            continue
+        bright_2k = upscale_2k(Image.open(bright_path).convert("RGB"))
+        bright_delta = compute_clean_bright_delta(orig_night_2k, bright_2k)
+        if key == "pendant" and key in deltas:
+            bright_delta = align_pendant_skylight_reflection(bright_delta, deltas[key])
+        elif key == "floor":
+            bright_delta = neutralize_floor_color(bright_delta)
+
+        bright_delta_webp = args.web_out / f"delta_{key}_bright.webp"
+        bright_delta.save(bright_delta_webp, format="WEBP", quality=88, method=6)
+        print(
+            f"Saved {bright_delta_webp} ({bright_delta_webp.stat().st_size / 1024:.1f} KB) | "
+            f"mean bright delta luma={mean_luma(bright_delta):.2f}"
         )
 
     # 4. All 32 combinations when all 5 passes exist
