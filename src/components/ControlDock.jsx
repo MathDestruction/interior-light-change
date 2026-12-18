@@ -451,7 +451,9 @@ export function ControlDock({
 
       {/* Ambient Moonlight Dimmer (Independent of Master Power) */}
       <div
-        className="flex items-center gap-2 px-2 py-1 rounded-full bg-white/[0.03] border border-white/8"
+        className={`flex items-center gap-2 px-2 py-1 rounded-full bg-white/[0.03] border border-white/8 transition-opacity ${
+          isMorning ? 'opacity-45' : 'opacity-100'
+        }`}
         onWheel={handleMoonWheel}
         title="Ambient Moonlight (independent of Master Power — drag or scroll)"
       >
@@ -479,6 +481,52 @@ export function ControlDock({
           {Math.round(moonlight * 100)}%
         </span>
       </div>
+
+      {/* Night <-> Morning Toggle Pill */}
+      {hasDayMode && (() => {
+        const isDayActive = isMorning || timePhase === 'dimming-to-day';
+        const dayLabel =
+          timePhase === 'dimming-to-day'
+            ? 'Dawn…'
+            : isMorning
+            ? 'Morning'
+            : 'Night';
+        return (
+          <div
+            className="relative flex items-center justify-center"
+            onMouseEnter={() => setHoveredId('day')}
+            onMouseLeave={() => setHoveredId(null)}
+          >
+            {hoveredId === 'day' && (
+              <div className="absolute -top-11 left-1/2 -translate-x-1/2 px-2.5 py-1 rounded-md bg-zinc-950/90 backdrop-blur-md border border-white/12 text-[11px] text-zinc-100 whitespace-nowrap pointer-events-none shadow-xl flex items-center gap-1.5">
+                <span>{isDayActive ? 'Switch to Night' : 'Summer Morning'}</span>
+                <span className="text-[9px] font-mono px-1 rounded bg-white/10 text-zinc-300">
+                  D
+                </span>
+              </div>
+            )}
+            <motion.button
+              type="button"
+              whileHover={{ scale: 1.05 }}
+              whileTap={{ scale: 0.94 }}
+              onClick={onToggleTimeOfDay}
+              aria-label={isDayActive ? 'Switch to night scene' : 'Switch to morning sunlight'}
+              aria-pressed={isDayActive}
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-full border text-[11px] font-medium tracking-wide transition-all cursor-pointer shrink-0 ${
+                isDayActive
+                  ? 'border-amber-200/45 bg-amber-200/20 text-amber-100 shadow-[0_0_14px_rgba(253,224,150,0.22)]'
+                  : 'border-white/12 bg-white/[0.04] text-zinc-300 hover:text-white hover:border-white/25'
+              }`}
+            >
+              <FixtureIcon
+                id={isDayActive ? 'sun' : 'moon'}
+                className={`w-3.5 h-3.5 ${isDayActive ? 'text-amber-200' : 'text-blue-200'}`}
+              />
+              <span>{dayLabel}</span>
+            </motion.button>
+          </div>
+        );
+      })()}
 
       {/* Audio Mute Toggle */}
       <motion.button

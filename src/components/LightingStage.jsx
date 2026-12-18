@@ -234,7 +234,11 @@ export function LightingStage({
           {scene.morningSrc && (
             <img
               src={scene.morningSrc}
-              alt="Mid-century conservatory in soft morning sunlight"
+              alt={
+                isMobile
+                  ? 'Mid-century conservatory in soft morning sunlight'
+                  : 'Lakeside living room on a sunny summer morning'
+              }
               draggable={false}
               style={{
                 opacity: isMorning ? 1 : 0,

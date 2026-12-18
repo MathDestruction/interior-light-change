@@ -94,6 +94,7 @@ export const FIXTURES = [
 
 export const ALL_PRELOAD_IMAGES = [
   BASE_IMAGE_SRC,
+  '/assets/lights/morning.webp',
   MOONLIGHT_CONFIG.deltaSrc,
   ...FIXTURES.map((f) => f.deltaSrc),
   ...FIXTURES.map((f) => f.brightDeltaSrc),
@@ -106,7 +107,7 @@ export const DESKTOP_SCENE = {
   subtitle: 'Click any light to illuminate · Hold or scroll to dim',
   baseSrc: BASE_IMAGE_SRC,
   baseAlt: 'Dark lakeside living room',
-  morningSrc: null,
+  morningSrc: '/assets/lights/morning.webp',
   moonlight: MOONLIGHT_CONFIG,
   fixtures: FIXTURES,
   preloadImages: ALL_PRELOAD_IMAGES,
