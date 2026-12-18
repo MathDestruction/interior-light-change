@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { BASE_IMAGE_SRC, MOONLIGHT_CONFIG } from '../config/fixtures';
-import { BASE_LQIP_DATA_URI } from '../config/lqip';
+import { BASE_LQIP_DATA_URI, MOBILE_BASE_LQIP_DATA_URI } from '../config/lqip';
 import { HotspotDimmer } from './HotspotDimmer';
 import { ControlDock } from './ControlDock';
+import { SceneIntroPrompt } from './SceneIntroPrompt';
+import { StudioWatermark } from './StudioWatermark';
 
 const LOADER_SIZE = 74;
 const LOADER_CENTER = LOADER_SIZE / 2;
@@ -11,6 +12,7 @@ const LOADER_R = 30;
 const LOADER_C = 2 * Math.PI * LOADER_R;
 
 export function LightingStage({
+  scene,
   ready,
   loadProgress = 0,
   fixtures,
@@ -20,17 +22,24 @@ export function LightingStage({
   moonlight,
   muted,
   hasInteracted,
+  isMorning = false,
+  isSlowDimming = false,
+  timePhase = 'night',
   onToggleFixture,
   onSetBrightness,
   onDimmingActiveChange,
   onToggleMaster,
   onSetMoonlight,
   onToggleMute,
+  onToggleTimeOfDay,
 }) {
   const [candleFlicker, setCandleFlicker] = useState({ base: 1, boost: 0 });
   const [candleSettled, setCandleSettled] = useState(false);
 
-  const candleOn = Boolean(lightStates.candle?.isOn);
+  const isMobile = Boolean(scene.isMobile);
+  const lqipSrc = isMobile ? MOBILE_BASE_LQIP_DATA_URI : BASE_LQIP_DATA_URI;
+
+  const candleOn = Boolean(lightStates.candle?.isOn) && !isMorning;
   const candleDimming = Boolean(dimmingMap.candle);
 
   // Organic candle flame dance: modulates both the primary pass and the soft-blurred brightening pass
@@ -79,10 +88,18 @@ export function LightingStage({
   const loaderPct = Math.round(clampedProgress * 100);
 
   return (
-    <div className="w-screen h-screen bg-[#0a0a0a] flex items-center justify-center overflow-hidden select-none">
-      {/* Locked 16:9 Architectural Stage */}
+    <div
+      className={`w-screen h-[100dvh] bg-[#0a0a0a] flex justify-center overflow-hidden select-none ${
+        isMobile ? 'items-start' : 'items-center'
+      }`}
+    >
+      {/* Locked 9:16 Mobile Stage (anchored to top) OR Locked 16:9 Desktop Architectural Stage */}
       <div
-        className="relative w-full max-w-[177.778vh] aspect-video bg-[#08080a] overflow-hidden shadow-[0_0_120px_rgba(0,0,0,0.95)]"
+        className={
+          isMobile
+            ? 'relative w-full max-w-[56.25dvh] max-h-[100dvh] aspect-[9/16] bg-[#08080a] overflow-hidden shadow-[0_0_120px_rgba(0,0,0,0.95)]'
+            : 'relative w-full max-w-[177.778vh] aspect-video bg-[#08080a] overflow-hidden shadow-[0_0_120px_rgba(0,0,0,0.95)]'
+        }
         style={{ isolation: 'isolate' }}
       >
         {/* Full-Resolution 2K Scene Stack (fades in smoothly as frosted LQIP resolves) */}
@@ -95,15 +112,15 @@ export function LightingStage({
         >
           {/* Base Dark Room Layer (2K) */}
           <img
-            src={BASE_IMAGE_SRC}
-            alt="Dark lakeside living room"
+            src={scene.baseSrc}
+            alt={scene.baseAlt}
             draggable={false}
             className="absolute inset-0 w-full h-full object-cover pointer-events-none"
           />
 
-          {/* Controllable Ambient Moonlight Delta Layer */}
+          {/* Controllable Ambient Night / Moonlight Delta Layer */}
           <img
-            src={MOONLIGHT_CONFIG.deltaSrc}
+            src={scene.moonlight.deltaSrc}
             alt=""
             aria-hidden="true"
             draggable={false}
@@ -114,26 +131,54 @@ export function LightingStage({
             className="additive-layer absolute inset-0 w-full h-full object-cover pointer-events-none"
           />
 
-          {/* 5 Independent Additive Fixture Delta Layers (2-stage: 0–50% base, 50–100% filmic boost) */}
+          {/* 5 Independent Additive Fixture Delta Layers (0–50% normal pass, 50–100% bright pass crossfade or filmic boost) */}
           {fixtures.map((fixture) => {
             const { isOn, brightness } = lightStates[fixture.id];
             const isActivelyDimming = Boolean(dimmingMap[fixture.id]);
             const isCandleFlickering =
-              fixture.id === 'candle' && isOn && candleSettled && !candleDimming;
+              fixture.id === 'candle' && isOn && !isMorning && candleSettled && !candleDimming;
+            const hasBrightPass = Boolean(fixture.brightDeltaSrc);
 
-            // 0% -> 50% drives Layer 1 from 0 -> 1.0 (so 50% = original full light pass)
-            const rawBase = isOn ? Math.min(1, brightness * 2) : 0;
-            // 50% -> 100% adds Layer 2 via `screen` (0 -> 0.85) with subtle 1.2px bloom blur
-            const rawBoost = isOn ? Math.max(0, (brightness - 0.5) * 2) * 0.85 : 0;
+            let rawBase = 0;
+            let rawBoost = 0;
+
+            if (hasBrightPass) {
+              // Dedicated bright light pass:
+              // 0% -> 50% ramps normal delta 0 -> 1.0
+              // 50% -> 100% crossfades normal delta (1 -> 0) into bright delta (0 -> 1)
+              if (isOn) {
+                if (brightness <= 0.5) {
+                  rawBase = brightness * 2;
+                  rawBoost = 0;
+                } else {
+                  const t = (brightness - 0.5) * 2;
+                  rawBase = 1 - t;
+                  rawBoost = t;
+                }
+              }
+            } else {
+              // Fallback filmic boost (desktop): 0% -> 50% drives Layer 1 (0 -> 1.0),
+              // 50% -> 100% layers a 1.2px-blurred screen boost pass (0 -> 0.85)
+              rawBase = isOn ? Math.min(1, brightness * 2) : 0;
+              rawBoost = isOn ? Math.max(0, (brightness - 0.5) * 2) * 0.85 : 0;
+            }
 
             const baseOpacity = isCandleFlickering ? rawBase * candleFlicker.base : rawBase;
             const boostOpacity = isCandleFlickering
-              ? Math.min(1, rawBoost + candleFlicker.boost * Math.min(1, brightness * 1.6))
+              ? Math.min(
+                  1,
+                  rawBoost +
+                    candleFlicker.boost *
+                      (hasBrightPass ? 0.45 : 1) *
+                      Math.min(1, brightness * 1.6)
+                )
               : rawBoost;
 
-            // Zero-lag while dimming, responsive organic cadence for candle flicker, incandescent curve on toggle
+            // Zero-lag while dimming, slow choreographed fade during Night <-> Morning, incandescent curve on toggle
             const duration = isActivelyDimming
               ? '55ms'
+              : isSlowDimming
+              ? '1100ms'
               : isCandleFlickering
               ? '95ms'
               : isOn
@@ -150,42 +195,70 @@ export function LightingStage({
                   draggable={false}
                   style={{
                     opacity: baseOpacity,
+                    willChange: 'opacity',
                     transition,
                   }}
                   className="additive-layer absolute inset-0 w-full h-full object-cover pointer-events-none"
                 />
                 <img
-                  src={fixture.deltaSrc}
+                  src={hasBrightPass ? fixture.brightDeltaSrc : fixture.deltaSrc}
                   alt=""
                   aria-hidden="true"
                   draggable={false}
-                  style={{
-                    opacity: boostOpacity,
-                    mixBlendMode: 'screen',
-                    filter: 'blur(1.2px)',
-                    willChange: 'opacity',
-                    transition,
-                  }}
-                  className="absolute inset-0 w-full h-full object-cover pointer-events-none"
+                  style={
+                    hasBrightPass
+                      ? {
+                          opacity: boostOpacity,
+                          willChange: 'opacity',
+                          transition,
+                        }
+                      : {
+                          opacity: boostOpacity,
+                          mixBlendMode: 'screen',
+                          filter: 'blur(1.2px)',
+                          willChange: 'opacity',
+                          transition,
+                        }
+                  }
+                  className={
+                    hasBrightPass
+                      ? 'additive-layer absolute inset-0 w-full h-full object-cover pointer-events-none'
+                      : 'absolute inset-0 w-full h-full object-cover pointer-events-none'
+                  }
                 />
               </React.Fragment>
             );
           })}
+
+          {/* 2K Soft Morning Sunlight Overlay (gentle, silky Night <-> Morning fade) */}
+          {scene.morningSrc && (
+            <img
+              src={scene.morningSrc}
+              alt="Mid-century conservatory in soft morning sunlight"
+              draggable={false}
+              style={{
+                opacity: isMorning ? 1 : 0,
+                transition: `opacity ${isMorning ? '2800ms' : '2200ms'} cubic-bezier(0.37, 0, 0.63, 1)`,
+                willChange: 'opacity',
+              }}
+              className="absolute inset-0 w-full h-full object-cover pointer-events-none"
+            />
+          )}
         </motion.div>
 
-        {/* Zero-Latency Frosted 512px LQIP Loading Overlay & Circular Progress Ring */}
+        {/* Zero-Latency Frosted LQIP Loading Overlay & Circular Progress Ring */}
         <AnimatePresence>
           {!ready && (
             <motion.div
-              key="lqip-loader"
+              key={`lqip-loader-${scene.id}`}
               initial={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.75, ease: [0.22, 1, 0.36, 1] }}
               className="absolute inset-0 z-40 flex items-center justify-center bg-[#08080a] overflow-hidden"
             >
-              {/* Inline 512px Room Placeholder with Soft Glassmorphic Blur */}
+              {/* Inline Room Placeholder with Soft Glassmorphic Blur */}
               <motion.img
-                src={BASE_LQIP_DATA_URI}
+                src={lqipSrc}
                 alt=""
                 aria-hidden="true"
                 draggable={false}
@@ -256,7 +329,10 @@ export function LightingStage({
         {/* Interactive Controls (mounted once 2K scene is ready) */}
         {ready && (
           <>
-            {/* In-Scene Hidden-Until-Hover Circular Dimmer Hotspots */}
+            {/* Whisper-Subtle Frosted-Glass Top-Left Studio Watermark */}
+            <StudioWatermark isMobile={isMobile} />
+
+            {/* In-Scene Circular Dimmer Hotspots */}
             {fixtures.map((fixture) => {
               const { isOn, brightness } = lightStates[fixture.id];
               return (
@@ -265,6 +341,7 @@ export function LightingStage({
                   fixture={fixture}
                   isOn={isOn}
                   brightness={brightness}
+                  isMobile={isMobile}
                   onToggle={onToggleFixture}
                   onSetBrightness={onSetBrightness}
                   onDimmingActiveChange={onDimmingActiveChange}
@@ -272,32 +349,72 @@ export function LightingStage({
               );
             })}
 
-            {/* Subtle Onboarding Hint (fades out once user interacts) */}
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: !hasInteracted ? 0.72 : 0 }}
-              transition={{ duration: 0.6 }}
-              className="absolute top-5 left-1/2 -translate-x-1/2 z-20 px-3.5 py-1.5 rounded-full bg-black/45 backdrop-blur-md border border-white/10 text-[11px] tracking-wide text-zinc-300 pointer-events-none whitespace-nowrap"
-            >
-              Hover any fixture to toggle or dim · Hold or scroll to adjust brightness
-            </motion.div>
+            {/* Desktop Editorial Scene Intro (above floating dock) */}
+            {!isMobile && (
+              <SceneIntroPrompt
+                sceneId={scene.id}
+                title={scene.title}
+                subtitle={scene.subtitle}
+                isMobile={false}
+                hasInteracted={hasInteracted}
+              />
+            )}
 
-            {/* Bottom Floating Control Dock */}
-            <ControlDock
-              fixtures={fixtures}
-              lightStates={lightStates}
-              allOn={allOn}
-              moonlight={moonlight}
-              muted={muted}
-              onToggleFixture={onToggleFixture}
-              onSetBrightness={onSetBrightness}
-              onToggleMaster={onToggleMaster}
-              onSetMoonlight={onSetMoonlight}
-              onToggleMute={onToggleMute}
-            />
+            {/* Desktop Floating Control Dock (inside 16:9 stage) */}
+            {!isMobile && (
+              <ControlDock
+                fixtures={fixtures}
+                lightStates={lightStates}
+                allOn={allOn}
+                moonlight={moonlight}
+                muted={muted}
+                isMobile={false}
+                hasDayMode={Boolean(scene.morningSrc)}
+                isMorning={isMorning}
+                timePhase={timePhase}
+                onToggleFixture={onToggleFixture}
+                onSetBrightness={onSetBrightness}
+                onDimmingActiveChange={onDimmingActiveChange}
+                onToggleMaster={onToggleMaster}
+                onSetMoonlight={onSetMoonlight}
+                onToggleMute={onToggleMute}
+                onToggleTimeOfDay={onToggleTimeOfDay}
+              />
+            )}
           </>
         )}
       </div>
+
+      {/* Mobile Editorial Scene Intro + Bottom-Anchored Full-Width Control Dock */}
+      {ready && isMobile && (
+        <>
+          <SceneIntroPrompt
+            sceneId={scene.id}
+            title={scene.title}
+            subtitle={scene.subtitle}
+            isMobile={true}
+            hasInteracted={hasInteracted}
+          />
+          <ControlDock
+            fixtures={fixtures}
+            lightStates={lightStates}
+            allOn={allOn}
+            moonlight={moonlight}
+            muted={muted}
+            isMobile={true}
+            hasDayMode={Boolean(scene.morningSrc)}
+            isMorning={isMorning}
+            timePhase={timePhase}
+            onToggleFixture={onToggleFixture}
+            onSetBrightness={onSetBrightness}
+            onDimmingActiveChange={onDimmingActiveChange}
+            onToggleMaster={onToggleMaster}
+            onSetMoonlight={onSetMoonlight}
+            onToggleMute={onToggleMute}
+            onToggleTimeOfDay={onToggleTimeOfDay}
+          />
+        </>
+      )}
     </div>
   );
 }

@@ -1,15 +1,16 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  ALL_PRELOAD_IMAGES,
-  FIXTURES,
-  MOONLIGHT_CONFIG,
-} from './config/fixtures';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { DESKTOP_SCENE, MOBILE_SCENE } from './config/fixtures';
 import { LightingStage } from './components/LightingStage';
 import { playSwitchClick } from './utils/switchAudio';
 
-function createInitialLightStates() {
+function getIsPortraitViewport() {
+  if (typeof window === 'undefined') return false;
+  return window.matchMedia('(max-aspect-ratio: 1/1)').matches;
+}
+
+function createInitialLightStates(fixtures) {
   return Object.fromEntries(
-    FIXTURES.map((f) => [
+    fixtures.map((f) => [
       f.id,
       {
         isOn: false,
@@ -20,22 +21,63 @@ function createInitialLightStates() {
 }
 
 export default function App() {
+  const [isMobileViewport, setIsMobileViewport] = useState(getIsPortraitViewport);
+  const scene = isMobileViewport ? MOBILE_SCENE : DESKTOP_SCENE;
+  const fixtures = scene.fixtures;
+
   const [ready, setReady] = useState(false);
   const [loadProgress, setLoadProgress] = useState(0);
-  const [lightStates, setLightStates] = useState(createInitialLightStates);
+  const [lightStates, setLightStates] = useState(() => createInitialLightStates(fixtures));
   const [dimmingMap, setDimmingMap] = useState({});
-  const [moonlight, setMoonlight] = useState(MOONLIGHT_CONFIG.defaultBrightness);
+  const [moonlight, setMoonlight] = useState(scene.moonlight.defaultBrightness);
   const [muted, setMuted] = useState(false);
   const [hasInteracted, setHasInteracted] = useState(false);
 
-  // Preload & decode 2K base_off + all 6 delta maps while driving the blurred LQIP progress ring
+  // Night <-> Morning choreographed transition state (active on scenes with morningSrc)
+  const [isMorning, setIsMorning] = useState(false);
+  const [isSlowDimming, setIsSlowDimming] = useState(false);
+  const [timePhase, setTimePhase] = useState('night'); // 'night' | 'dimming-to-day' | 'morning' | 'fading-to-night'
+  const savedNightLightsRef = useRef(null);
+  const transitionTimersRef = useRef([]);
+
+  const clearTransitionTimers = useCallback(() => {
+    for (const id of transitionTimersRef.current) {
+      clearTimeout(id);
+    }
+    transitionTimersRef.current = [];
+  }, []);
+
+  // Listen for viewport aspect-ratio changes (portrait = 9:16 mobile, landscape = 16:9 desktop)
+  useEffect(() => {
+    const mq = window.matchMedia('(max-aspect-ratio: 1/1)');
+    const onChange = (e) => setIsMobileViewport(e.matches);
+    setIsMobileViewport(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  // Reset scene-specific defaults when switching between desktop and mobile scenes
+  useEffect(() => {
+    clearTransitionTimers();
+    setMoonlight(scene.moonlight.defaultBrightness);
+    setIsMorning(false);
+    setIsSlowDimming(false);
+    setTimePhase('night');
+    savedNightLightsRef.current = null;
+  }, [scene.id, scene.moonlight.defaultBrightness, clearTransitionTimers]);
+
+  // Preload & decode 2K base + all delta maps (and morning pass if present) for the active scene
   useEffect(() => {
     let cancelled = false;
     let settleTimer = null;
     let loaded = 0;
-    const total = ALL_PRELOAD_IMAGES.length;
+    const urls = scene.preloadImages;
+    const total = urls.length;
     const startTime = performance.now();
     const MIN_DISPLAY_MS = 450;
+
+    setReady(false);
+    setLoadProgress(0);
 
     const markOneLoaded = () => {
       if (cancelled) return;
@@ -43,14 +85,14 @@ export default function App() {
       setLoadProgress(loaded / total);
       if (loaded >= total) {
         const elapsed = performance.now() - startTime;
-        const waitMs = Math.max(260, MIN_DISPLAY_MS - elapsed);
+        const waitMs = Math.max(240, MIN_DISPLAY_MS - elapsed);
         settleTimer = setTimeout(() => {
           if (!cancelled) setReady(true);
         }, waitMs);
       }
     };
 
-    ALL_PRELOAD_IMAGES.forEach((src) => {
+    urls.forEach((src) => {
       const img = new Image();
       img.src = src;
       const done = () => {
@@ -72,17 +114,31 @@ export default function App() {
       cancelled = true;
       if (settleTimer) clearTimeout(settleTimer);
     };
-  }, []);
+  }, [scene]);
+
+  useEffect(() => () => clearTransitionTimers(), [clearTransitionTimers]);
 
   const allOn = useMemo(
-    () => FIXTURES.every((f) => lightStates[f.id].isOn),
-    [lightStates]
+    () => fixtures.every((f) => lightStates[f.id]?.isOn),
+    [fixtures, lightStates]
   );
+
+  // If the user directly turns on/adjusts a lamp during Morning mode, smoothly exit Morning mode
+  const exitMorningImmediately = useCallback(() => {
+    clearTransitionTimers();
+    setIsMorning(false);
+    setIsSlowDimming(false);
+    setTimePhase('night');
+    savedNightLightsRef.current = null;
+  }, [clearTransitionTimers]);
 
   const handleToggleFixture = useCallback(
     (id) => {
       setHasInteracted(true);
-      const fixture = FIXTURES.find((f) => f.id === id);
+      if (isMorning || timePhase === 'dimming-to-day') {
+        exitMorningImmediately();
+      }
+      const fixture = fixtures.find((f) => f.id === id);
       setLightStates((prev) => {
         const current = prev[id];
         const nextIsOn = !current.isOn;
@@ -101,12 +157,15 @@ export default function App() {
         };
       });
     },
-    [muted]
+    [fixtures, muted, isMorning, timePhase, exitMorningImmediately]
   );
 
   const handleSetBrightness = useCallback(
     (id, brightness, ensureOn = false) => {
       setHasInteracted(true);
+      if (ensureOn && (isMorning || timePhase === 'dimming-to-day')) {
+        exitMorningImmediately();
+      }
       const clamped = Math.min(1, Math.max(0.05, brightness));
       setLightStates((prev) => {
         const current = prev[id];
@@ -120,7 +179,7 @@ export default function App() {
         };
       });
     },
-    []
+    [isMorning, timePhase, exitMorningImmediately]
   );
 
   const handleDimmingActiveChange = useCallback((id, active) => {
@@ -138,12 +197,15 @@ export default function App() {
    */
   const handleToggleMaster = useCallback(() => {
     setHasInteracted(true);
+    if (isMorning || timePhase === 'dimming-to-day') {
+      exitMorningImmediately();
+    }
     setLightStates((prev) => {
-      const currentlyAllOn = FIXTURES.every((f) => prev[f.id].isOn);
+      const currentlyAllOn = fixtures.every((f) => prev[f.id].isOn);
       const targetOn = !currentlyAllOn;
       playSwitchClick({ fixtureId: 'master', turningOn: targetOn, muted });
       const next = {};
-      for (const f of FIXTURES) {
+      for (const f of fixtures) {
         next[f.id] = {
           ...prev[f.id],
           isOn: targetOn,
@@ -151,54 +213,153 @@ export default function App() {
       }
       return next;
     });
-  }, [muted]);
+  }, [fixtures, muted, isMorning, timePhase, exitMorningImmediately]);
 
-  const handleSetMoonlight = useCallback((value) => {
-    setHasInteracted(true);
-    setMoonlight(Math.min(1, Math.max(0, value)));
-  }, []);
+  const handleSetMoonlight = useCallback(
+    (value) => {
+      setHasInteracted(true);
+      if (isMorning || timePhase === 'dimming-to-day') {
+        exitMorningImmediately();
+      }
+      setMoonlight(Math.min(1, Math.max(0, value)));
+    },
+    [isMorning, timePhase, exitMorningImmediately]
+  );
 
   const handleToggleMute = useCallback(() => {
     setMuted((m) => !m);
   }, []);
 
-  // Keyboard shortcuts: 1-5 toggle fixtures, Space toggles Master Power, M toggles Mute
+  /**
+   * Choreographed Night <-> Morning Switch:
+   * - Night -> Morning: slowly dim out all active interior lights (~1.1s), then
+   *   gently brighten the scene into soft directional morning sunlight (~1.6s).
+   * - Morning -> Night: fade morning sunlight back into night (~1.3s), then
+   *   warmly restore any lights that were on before switching to day.
+   */
+  const handleToggleTimeOfDay = useCallback(() => {
+    if (!scene.morningSrc) return;
+    setHasInteracted(true);
+    clearTransitionTimers();
+
+    const goingToMorning = !(isMorning || timePhase === 'dimming-to-day');
+
+    if (goingToMorning) {
+      const anyOn = fixtures.some((f) => lightStates[f.id]?.isOn);
+      if (anyOn) {
+        savedNightLightsRef.current = Object.fromEntries(
+          fixtures.map((f) => [f.id, { ...lightStates[f.id] }])
+        );
+        setTimePhase('dimming-to-day');
+        setIsSlowDimming(true);
+
+        // Phase 1: slowly dim all active interior lights out
+        setLightStates((prev) => {
+          const next = {};
+          for (const f of fixtures) {
+            next[f.id] = { ...prev[f.id], isOn: false };
+          }
+          return next;
+        });
+
+        // Phase 2: gently overlap sunrise fade as the last embers dim out
+        const t1 = setTimeout(() => {
+          setIsMorning(true);
+          setTimePhase('morning');
+        }, 850);
+        const t2 = setTimeout(() => {
+          setIsSlowDimming(false);
+        }, 3650);
+        transitionTimersRef.current = [t1, t2];
+      } else {
+        savedNightLightsRef.current = null;
+        setIsMorning(true);
+        setTimePhase('morning');
+      }
+    } else {
+      // Morning -> Night
+      setTimePhase('fading-to-night');
+      setIsMorning(false);
+
+      const saved = savedNightLightsRef.current;
+      const hadSavedOn = saved && fixtures.some((f) => saved[f.id]?.isOn);
+
+      if (hadSavedOn) {
+        const t1 = setTimeout(() => {
+          setIsSlowDimming(true);
+          setLightStates((prev) => {
+            const next = {};
+            for (const f of fixtures) {
+              next[f.id] = saved[f.id] ? { ...saved[f.id] } : prev[f.id];
+            }
+            return next;
+          });
+        }, 1250);
+        const t2 = setTimeout(() => {
+          setIsSlowDimming(false);
+          setTimePhase('night');
+        }, 2500);
+        transitionTimersRef.current = [t1, t2];
+      } else {
+        const t1 = setTimeout(() => {
+          setTimePhase('night');
+        }, 2200);
+        transitionTimersRef.current = [t1];
+      }
+    }
+  }, [scene.morningSrc, clearTransitionTimers, isMorning, timePhase, fixtures, lightStates]);
+
+  // Keyboard shortcuts: 1-5 toggle fixtures, Space toggles Master Power, M toggles Mute, D toggles Day/Night
   useEffect(() => {
     const onKeyDown = (e) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
         return;
       }
       if (e.key >= '1' && e.key <= '5') {
-        const fixture = FIXTURES[Number(e.key) - 1];
+        const fixture = fixtures[Number(e.key) - 1];
         if (fixture) handleToggleFixture(fixture.id);
       } else if (e.code === 'Space') {
         e.preventDefault();
         handleToggleMaster();
       } else if (e.key.toLowerCase() === 'm') {
         handleToggleMute();
+      } else if (e.key.toLowerCase() === 'd' && scene.morningSrc) {
+        handleToggleTimeOfDay();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleToggleFixture, handleToggleMaster, handleToggleMute]);
+  }, [
+    fixtures,
+    scene.morningSrc,
+    handleToggleFixture,
+    handleToggleMaster,
+    handleToggleMute,
+    handleToggleTimeOfDay,
+  ]);
 
   return (
     <LightingStage
+      scene={scene}
       ready={ready}
       loadProgress={loadProgress}
-      fixtures={FIXTURES}
+      fixtures={fixtures}
       lightStates={lightStates}
       dimmingMap={dimmingMap}
       allOn={allOn}
       moonlight={moonlight}
       muted={muted}
       hasInteracted={hasInteracted}
+      isMorning={isMorning}
+      isSlowDimming={isSlowDimming}
+      timePhase={timePhase}
       onToggleFixture={handleToggleFixture}
       onSetBrightness={handleSetBrightness}
       onDimmingActiveChange={handleDimmingActiveChange}
       onToggleMaster={handleToggleMaster}
       onSetMoonlight={handleSetMoonlight}
       onToggleMute={handleToggleMute}
+      onToggleTimeOfDay={handleToggleTimeOfDay}
     />
   );
 }

@@ -14,6 +14,7 @@ export function HotspotDimmer({
   fixture,
   isOn,
   brightness,
+  isMobile = false,
   onToggle,
   onSetBrightness,
   onDimmingActiveChange,
@@ -120,7 +121,7 @@ export function HotspotDimmer({
   };
 
   const handlePointerDown = (e) => {
-    if (e.button !== 0) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
     e.preventDefault();
     didHoldRef.current = false;
     activePointerIdRef.current = e.pointerId;
@@ -179,17 +180,23 @@ export function HotspotDimmer({
   const tabX = CENTER + RADIUS * Math.cos(angleRad);
   const tabY = CENTER + RADIUS * Math.sin(angleRad);
   const pct = Math.round(displayProgress * 100);
-  const isVisible = hovered || isHolding;
+  // On mobile: only reveal the progress ring + name during press-and-hold; quick tap shows only the ripple
+  const isVisible = isMobile ? isHolding : hovered || isHolding;
 
   return (
     <div
       ref={hitZoneRef}
       role="button"
       tabIndex={0}
-      aria-label={`${fixture.name} (${isOn ? `${pct}%` : 'Off'}) — click to toggle, hold or scroll to dim`}
+      aria-label={`${fixture.name} (${isOn ? `${pct}%` : 'Off'})`}
       aria-pressed={isOn}
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
+      onMouseEnter={() => {
+        if (!isMobile) setHovered(true);
+      }}
+      onMouseLeave={() => {
+        if (!isMobile) setHovered(false);
+      }}
+      onContextMenu={(e) => e.preventDefault()}
       onPointerDown={handlePointerDown}
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerCancel}
@@ -206,8 +213,23 @@ export function HotspotDimmer({
         width: `${fixture.hitWidth}%`,
         height: `${fixture.hitHeight}%`,
       }}
-      className="absolute -translate-x-1/2 -translate-y-1/2 z-20 flex items-center justify-center cursor-pointer select-none outline-none focus-visible:ring-1 focus-visible:ring-white/40 rounded-full"
+      className="absolute -translate-x-1/2 -translate-y-1/2 z-20 flex items-center justify-center cursor-pointer select-none touch-none outline-none focus-visible:ring-1 focus-visible:ring-white/40 rounded-full"
     >
+      {/* Quick Tap / Click Ripple Pulse (always visible independently of the dimmer ring) */}
+      <AnimatePresence>
+        {rippleKey > 0 && (
+          <motion.span
+            key={rippleKey}
+            initial={{ scale: 0.65, opacity: 0.72 }}
+            animate={{ scale: 1.45, opacity: 0 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.42, ease: [0.16, 1, 0.3, 1] }}
+            style={{ width: RING_SIZE, height: RING_SIZE }}
+            className="absolute rounded-full border border-white/80 pointer-events-none"
+          />
+        )}
+      </AnimatePresence>
+
       <motion.div
         initial={false}
         animate={{
@@ -218,30 +240,15 @@ export function HotspotDimmer({
           type: 'spring',
           stiffness: 380,
           damping: 28,
-          opacity: { duration: 0.2 },
+          opacity: { duration: 0.18 },
         }}
         style={{ width: RING_SIZE, height: RING_SIZE }}
         className="relative flex items-center justify-center pointer-events-none"
       >
         {/* Subtle Fixture Title Above the Ring */}
-        <span className="absolute bottom-full mb-2 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-black/32 backdrop-blur-sm border border-white/8 text-[10px] font-normal tracking-wider text-white/78 whitespace-nowrap shadow-sm">
+        <span className="absolute bottom-full mb-2 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-black/40 backdrop-blur-sm border border-white/10 text-[10px] font-normal tracking-wider text-white/85 whitespace-nowrap shadow-sm">
           {fixture.name}
         </span>
-
-        {/* Click Ripple Pulse */}
-        <AnimatePresence>
-          {rippleKey > 0 && (
-            <motion.span
-              key={rippleKey}
-              initial={{ scale: 0.85, opacity: 0.75 }}
-              animate={{ scale: 1.65, opacity: 0 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
-              style={{ width: RING_SIZE, height: RING_SIZE }}
-              className="absolute inset-0 rounded-full border border-white/80 pointer-events-none"
-            />
-          )}
-        </AnimatePresence>
 
         {/* Circular Progress Ring + Moving Tab */}
         <svg
@@ -305,10 +312,12 @@ export function HotspotDimmer({
           {isOn ? `${pct}%` : 'OFF'}
         </span>
 
-        {/* Subtle Static Micro-Hint Below the Ring */}
-        <span className="absolute top-full mt-1.5 left-1/2 -translate-x-1/2 text-[9px] tracking-wide text-white/45 whitespace-nowrap drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)]">
-          Click, hold or scroll to dim
-        </span>
+        {/* Subtle Static Micro-Hint Below the Ring (desktop only) */}
+        {!isMobile && (
+          <span className="absolute top-full mt-1.5 left-1/2 -translate-x-1/2 text-[9px] tracking-wide text-white/50 whitespace-nowrap drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)]">
+            Click, hold or scroll to dim
+          </span>
+        )}
       </motion.div>
     </div>
   );
