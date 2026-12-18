@@ -4,6 +4,7 @@ import { BASE_LQIP_DATA_URI, MOBILE_BASE_LQIP_DATA_URI } from '../config/lqip';
 import { HotspotDimmer } from './HotspotDimmer';
 import { ControlDock } from './ControlDock';
 import { SceneIntroPrompt } from './SceneIntroPrompt';
+import { StudioWatermark } from './StudioWatermark';
 
 const LOADER_SIZE = 74;
 const LOADER_CENTER = LOADER_SIZE / 2;
@@ -289,6 +290,9 @@ export function LightingStage({
         {/* Interactive Controls (mounted once 2K scene is ready) */}
         {ready && (
           <>
+            {/* Whisper-Subtle Frosted-Glass Top-Left Studio Watermark */}
+            <StudioWatermark isMobile={isMobile} />
+
             {/* In-Scene Circular Dimmer Hotspots */}
             {fixtures.map((fixture) => {
               const { isOn, brightness } = lightStates[fixture.id];
