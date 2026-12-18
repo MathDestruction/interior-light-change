@@ -25,6 +25,7 @@ export const FIXTURES = [
     hitWidth: 11.5,
     hitHeight: 37,
     deltaSrc: '/assets/lights/delta_sconces.webp',
+    brightDeltaSrc: '/assets/lights/delta_sconces_bright.webp',
     defaultBrightness: 0.5,
     accent: '#f6c88a',
     soundUrl: null,
@@ -39,6 +40,7 @@ export const FIXTURES = [
     hitWidth: 12.5,
     hitHeight: 19,
     deltaSrc: '/assets/lights/delta_floor.webp',
+    brightDeltaSrc: '/assets/lights/delta_floor_bright.webp',
     defaultBrightness: 0.5,
     accent: '#f5efe6',
     soundUrl: null,
@@ -53,6 +55,7 @@ export const FIXTURES = [
     hitWidth: 21,
     hitHeight: 17,
     deltaSrc: '/assets/lights/delta_pendant.webp',
+    brightDeltaSrc: '/assets/lights/delta_pendant_bright.webp',
     defaultBrightness: 0.5,
     accent: '#f5b971',
     soundUrl: null,
@@ -67,6 +70,7 @@ export const FIXTURES = [
     hitWidth: 11.5,
     hitHeight: 20,
     deltaSrc: '/assets/lights/delta_table.webp',
+    brightDeltaSrc: '/assets/lights/delta_table_bright.webp',
     defaultBrightness: 0.5,
     accent: '#f4a95a',
     soundUrl: null,
@@ -81,6 +85,7 @@ export const FIXTURES = [
     hitWidth: 8.5,
     hitHeight: 14.5,
     deltaSrc: '/assets/lights/delta_candle.webp',
+    brightDeltaSrc: '/assets/lights/delta_candle_bright.webp',
     defaultBrightness: 0.5,
     accent: '#f7c17c',
     soundUrl: null,
@@ -91,6 +96,7 @@ export const ALL_PRELOAD_IMAGES = [
   BASE_IMAGE_SRC,
   MOONLIGHT_CONFIG.deltaSrc,
   ...FIXTURES.map((f) => f.deltaSrc),
+  ...FIXTURES.map((f) => f.brightDeltaSrc),
 ];
 
 export const DESKTOP_SCENE = {

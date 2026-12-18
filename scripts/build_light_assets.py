@@ -90,6 +90,68 @@ def refine_floor_window_reflection(delta_u8: np.ndarray) -> np.ndarray:
     return np.clip(np.round(refined), 0, 255).astype(np.uint8)
 
 
+def compute_clean_bright_delta(
+    base: np.ndarray,
+    lit: np.ndarray,
+    low_thresh: float = 3.5,
+    high_thresh: float = 11.0,
+    sigma: float = 4.5,
+    tail_sigma: float = 1.6,
+) -> np.ndarray:
+    """Compute a denoised sRGB additive delta map for 100%-brightness passes.
+
+    Applies gentle Gaussian smoothing exclusively in faint falloff tails
+    (energy < 25) to suppress AI/JPEG speckle while preserving sharp highlights,
+    textures, and glass reflections.
+    """
+    raw_delta = np.maximum(0.0, lit - base)
+    max_channel = np.max(raw_delta, axis=2)
+
+    smooth_energy = gaussian_filter(max_channel, sigma=sigma)
+    energy = np.maximum(smooth_energy, max_channel * 0.55)
+
+    gate = smoothstep(low_thresh, high_thresh, energy)[..., np.newaxis]
+
+    soft_delta = np.stack(
+        [gaussian_filter(raw_delta[..., c], sigma=tail_sigma) for c in range(3)],
+        axis=2,
+    )
+    detail_weight = smoothstep(7.0, 25.0, energy)[..., np.newaxis]
+    denoised = raw_delta * detail_weight + soft_delta * (1.0 - detail_weight)
+
+    clean_delta = denoised * gate
+    return np.clip(np.round(clean_delta), 0, 255).astype(np.uint8)
+
+
+def mask_floor_shade_interior(delta_u8: np.ndarray) -> np.ndarray:
+    """Keep the unlit floor lamp shade opening dark in the bright sconces pass."""
+    h, w, _ = delta_u8.shape
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    cx, cy = w * 0.2725, h * 0.459
+    rx, ry = w * 0.0325, h * 0.029
+    mask = (((xx - cx) / rx) ** 2 + ((yy - cy) / ry) ** 2 <= 1.0).astype(np.float32)
+    mask = gaussian_filter(mask, sigma=max(3.0, w * 0.004))[..., np.newaxis]
+    cleaned = delta_u8.astype(np.float32) * (1.0 - mask)
+    return np.clip(np.round(cleaned), 0, 255).astype(np.uint8)
+
+
+def lock_middle_window_reflection(
+    delta_bright_u8: np.ndarray,
+    delta_normal_u8: np.ndarray,
+    boost_gain: float = 1.35,
+) -> np.ndarray:
+    """Lock the middle window pane reflection to the exact pixel coordinates of
+    the normal pass so crossfading 50% -> 100% produces zero shift or ghosting."""
+    h, w, _ = delta_bright_u8.shape
+    mask = np.zeros((h, w), dtype=np.float32)
+    mask[int(h * 0.24) : int(h * 0.58), int(w * 0.745) : int(w * 0.90)] = 1.0
+    mask = gaussian_filter(mask, sigma=max(6.0, w * 0.01))[..., np.newaxis]
+
+    normal_boosted = np.clip(delta_normal_u8.astype(np.float32) * boost_gain, 0.0, 255.0)
+    blended = delta_bright_u8.astype(np.float32) * (1.0 - mask) + normal_boosted * mask
+    return np.clip(np.round(blended), 0, 255).astype(np.uint8)
+
+
 def load_font(size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
     candidates = [
         "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
@@ -185,23 +247,56 @@ def main() -> None:
     parser.add_argument("--web-out", type=Path, default=Path("public/assets/lights"))
     parser.add_argument("--combos-out", type=Path, default=Path("assets/combinations"))
     parser.add_argument("--review-out", type=Path, default=None)
+    parser.add_argument("--bright-only", action="store_true", help="Only build delta_*_bright.webp assets.")
     args = parser.parse_args()
 
     args.web_out.mkdir(parents=True, exist_ok=True)
-    args.combos_out.mkdir(parents=True, exist_ok=True)
+    if not args.bright_only:
+        args.combos_out.mkdir(parents=True, exist_ok=True)
     if args.review_out:
         args.review_out.mkdir(parents=True, exist_ok=True)
 
-    # Remove stale combination files from previous fixture counts
-    for old_file in args.combos_out.glob("combo_*.webp"):
-        old_file.unlink()
-
-    # 1. Load & normalize original reference base (used for exact delta extraction),
-    #    create the deep low-moonlight base_off, and extract the controllable moonlight delta.
+    # 1. Load & normalize original reference base (used for exact delta extraction)
     orig_base_img = Image.open(args.source_dir / "base_off_original.jpeg").convert("RGB")
     if orig_base_img.size != TARGET_SIZE:
         orig_base_img = orig_base_img.resize(TARGET_SIZE, Image.Resampling.LANCZOS)
     orig_base_arr = np.asarray(orig_base_img, dtype=np.float32)
+
+    if args.bright_only:
+        for key, _, _ in FIXTURES:
+            bright_path = args.source_dir / f"lit_{key}_bright.jpg"
+            if not bright_path.exists():
+                continue
+            bright_img = Image.open(bright_path).convert("RGB")
+            if bright_img.size != TARGET_SIZE:
+                bright_img = bright_img.resize(TARGET_SIZE, Image.Resampling.LANCZOS)
+            bright_arr = np.asarray(bright_img, dtype=np.float32)
+
+            bright_delta_u8 = compute_clean_bright_delta(orig_base_arr, bright_arr)
+            if key == "sconces":
+                bright_delta_u8 = mask_floor_shade_interior(bright_delta_u8)
+
+            normal_delta_path = args.web_out / f"delta_{key}.webp"
+            if key in ("sconces", "floor", "pendant") and normal_delta_path.exists():
+                normal_img = Image.open(normal_delta_path).convert("RGB")
+                if normal_img.size != TARGET_SIZE:
+                    normal_img = normal_img.resize(TARGET_SIZE, Image.Resampling.LANCZOS)
+                normal_u8 = np.asarray(normal_img, dtype=np.uint8)
+                gain = 1.38 if key == "pendant" else 1.35
+                bright_delta_u8 = lock_middle_window_reflection(bright_delta_u8, normal_u8, boost_gain=gain)
+
+            out_webp = args.web_out / f"delta_{key}_bright.webp"
+            Image.fromarray(bright_delta_u8, mode="RGB").save(out_webp, format="WEBP", quality=88, method=6)
+            nonzero_pct = (bright_delta_u8.max(axis=2) > 4).mean() * 100.0
+            print(
+                f"Saved {out_webp} ({out_webp.stat().st_size / 1024:.1f} KB) | "
+                f"active area: {nonzero_pct:.1f}% | mean luma: {bright_delta_u8.mean():.2f}"
+            )
+        return
+
+    # Remove stale combination files from previous fixture counts
+    for old_file in args.combos_out.glob("combo_*.webp"):
+        old_file.unlink()
 
     base_arr = dim_moonlight_base(orig_base_arr)
     base_img = Image.fromarray(base_arr.astype(np.uint8), mode="RGB").filter(
@@ -262,6 +357,33 @@ def main() -> None:
         print(
             f"Saved {delta_webp} ({delta_webp.stat().st_size / 1024:.1f} KB) | "
             f"active area: {nonzero_pct:.1f}% | peak delta: {delta_u8.max()}"
+        )
+
+    # 2b. Dedicated 100%-brightness delta passes (if generated)
+    for key, _, _ in FIXTURES:
+        bright_path = args.source_dir / f"lit_{key}_bright.jpg"
+        if not bright_path.exists():
+            continue
+        bright_img = Image.open(bright_path).convert("RGB")
+        if bright_img.size != TARGET_SIZE:
+            bright_img = bright_img.resize(TARGET_SIZE, Image.Resampling.LANCZOS)
+        bright_arr = np.asarray(bright_img, dtype=np.float32)
+
+        bright_delta_u8 = compute_clean_bright_delta(orig_base_arr, bright_arr)
+        if key == "sconces":
+            bright_delta_u8 = mask_floor_shade_interior(bright_delta_u8)
+        if key in ("sconces", "floor", "pendant") and key in deltas:
+            gain = 1.38 if key == "pendant" else 1.35
+            bright_delta_u8 = lock_middle_window_reflection(
+                bright_delta_u8, deltas[key].astype(np.uint8), boost_gain=gain
+            )
+
+        out_webp = args.web_out / f"delta_{key}_bright.webp"
+        Image.fromarray(bright_delta_u8, mode="RGB").save(out_webp, format="WEBP", quality=88, method=6)
+        nonzero_pct = (bright_delta_u8.max(axis=2) > 4).mean() * 100.0
+        print(
+            f"Saved {out_webp} ({out_webp.stat().st_size / 1024:.1f} KB) | "
+            f"active area: {nonzero_pct:.1f}% | mean luma: {bright_delta_u8.mean():.2f}"
         )
 
     # 3. Generate all 32 (2^5) additive combinations using exact plus-lighter math
