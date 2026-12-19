@@ -294,7 +294,7 @@ export function LightingStage({
         }
         style={{ isolation: 'isolate' }}
       >
-        {/* Ultrawide Live-Reactive Edge-Mirrored Blurred Continuation (desktop > 16:9 only) */}
+        {/* Ultrawide Live-Reactive Edge-Mirrored Progressive Blur (desktop > 16:9 only) */}
         {showUltrawideWings && (
           <motion.div
             initial={false}
@@ -303,12 +303,12 @@ export function LightingStage({
             aria-hidden="true"
             className="absolute inset-0 pointer-events-none"
           >
-            {/* Continuous 3-panel blurred strip [Mirrored Left | Center | Mirrored Right]
-                so the Gaussian kernel convolves seamlessly across x=0 and x=100% with zero seam */}
+            {/* Continuous 3-panel strip [Mirrored Left | Center | Mirrored Right]
+                with a subtle starting blur so the 16:9 edge melts naturally outward */}
             <div
               className="absolute inset-0"
               style={{
-                filter: 'blur(26px) brightness(0.84) saturate(0.95)',
+                filter: 'blur(2.5px) brightness(0.95)',
                 willChange: 'filter',
               }}
             >
@@ -320,7 +320,7 @@ export function LightingStage({
                 <SceneLayers {...sharedSceneProps} decorative />
               </div>
 
-              {/* Center Blurred Underlay (sits beneath feathered 16:9 edges) */}
+              {/* Center Subtle-Blur Underlay (sits beneath feathered 16:9 edges) */}
               <div className="absolute inset-0" style={{ isolation: 'isolate' }}>
                 <SceneLayers {...sharedSceneProps} decorative />
               </div>
@@ -334,14 +334,59 @@ export function LightingStage({
               </div>
             </div>
 
-            {/* Subtle outer bezel vignette so peripheral wings gently recede */}
-            <div
-              className="fixed inset-0 pointer-events-none"
-              style={{
-                background:
-                  'linear-gradient(to right, rgba(6,6,8,0.52) 0%, transparent 15%, transparent 85%, rgba(6,6,8,0.52) 100%)',
-              }}
-            />
+            {/* Progressive Gradient Blur Overlays: subtle near 16:9 edge -> deep blur at screen edges */}
+            {(['left', 'right']).map((side) => {
+              const dir = side === 'left' ? 'to left' : 'to right';
+              return (
+                <div
+                  key={side}
+                  className={`fixed top-0 bottom-0 pointer-events-none ${
+                    side === 'left' ? 'left-0' : 'right-0'
+                  }`}
+                  style={{
+                    width: 'calc(50vw - min(50vw, 88.889vh) + 20px)',
+                  }}
+                >
+                  {/* Band 1: Gentle inner softness */}
+                  <div
+                    className="absolute inset-0"
+                    style={{
+                      backdropFilter: 'blur(5px)',
+                      WebkitBackdropFilter: 'blur(5px)',
+                      maskImage: `linear-gradient(${dir}, transparent 0%, black 34%, black 100%)`,
+                      WebkitMaskImage: `linear-gradient(${dir}, transparent 0%, black 34%, black 100%)`,
+                    }}
+                  />
+                  {/* Band 2: Mid-wing depth of field */}
+                  <div
+                    className="absolute inset-0"
+                    style={{
+                      backdropFilter: 'blur(12px)',
+                      WebkitBackdropFilter: 'blur(12px)',
+                      maskImage: `linear-gradient(${dir}, transparent 18%, black 64%, black 100%)`,
+                      WebkitMaskImage: `linear-gradient(${dir}, transparent 18%, black 64%, black 100%)`,
+                    }}
+                  />
+                  {/* Band 3: Strong outer-edge atmospheric blur */}
+                  <div
+                    className="absolute inset-0"
+                    style={{
+                      backdropFilter: 'blur(22px)',
+                      WebkitBackdropFilter: 'blur(22px)',
+                      maskImage: `linear-gradient(${dir}, transparent 48%, black 95%, black 100%)`,
+                      WebkitMaskImage: `linear-gradient(${dir}, transparent 48%, black 95%, black 100%)`,
+                    }}
+                  />
+                  {/* Gentle darkening vignette toward outer screen bezel */}
+                  <div
+                    className="absolute inset-0"
+                    style={{
+                      background: `linear-gradient(${dir}, transparent 20%, rgba(6,6,8,0.46) 100%)`,
+                    }}
+                  />
+                </div>
+              );
+            })}
           </motion.div>
         )}
 
