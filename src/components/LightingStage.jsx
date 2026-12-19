@@ -11,6 +11,172 @@ const LOADER_CENTER = LOADER_SIZE / 2;
 const LOADER_R = 30;
 const LOADER_C = 2 * Math.PI * LOADER_R;
 
+function getIsUltrawideViewport() {
+  if (typeof window === 'undefined') return false;
+  return window.matchMedia('(min-aspect-ratio: 1601/900)').matches;
+}
+
+/**
+ * Reusable 2K scene compositing stack (base + moonlight + 5 fixture delta pairs + morning overlay).
+ * Shared by both the crisp 16:9 foreground stage and the live-reactive ultrawide blurred wings
+ * so every light toggle, dim, candle flicker, and Night <-> Morning transition stays 100% in sync.
+ */
+function SceneLayers({
+  scene,
+  fixtures,
+  lightStates,
+  dimmingMap,
+  moonlight,
+  isMobile,
+  isMorning,
+  isSlowDimming,
+  candleSettled,
+  candleDimming,
+  candleFlicker,
+  decorative = false,
+}) {
+  return (
+    <>
+      {/* Base Dark Room Layer (2K) */}
+      <img
+        src={scene.baseSrc}
+        alt={decorative ? '' : scene.baseAlt}
+        aria-hidden={decorative ? 'true' : undefined}
+        draggable={false}
+        className="absolute inset-0 w-full h-full object-cover pointer-events-none"
+      />
+
+      {/* Controllable Ambient Night / Moonlight Delta Layer */}
+      <img
+        src={scene.moonlight.deltaSrc}
+        alt=""
+        aria-hidden="true"
+        draggable={false}
+        style={{
+          opacity: moonlight,
+          transition: 'opacity 140ms ease-out',
+        }}
+        className="additive-layer absolute inset-0 w-full h-full object-cover pointer-events-none"
+      />
+
+      {/* 5 Independent Additive Fixture Delta Layers (0–50% normal pass, 50–100% bright pass crossfade or filmic boost) */}
+      {fixtures.map((fixture) => {
+        const { isOn, brightness } = lightStates[fixture.id];
+        const isActivelyDimming = Boolean(dimmingMap[fixture.id]);
+        const isCandleFlickering =
+          fixture.id === 'candle' && isOn && !isMorning && candleSettled && !candleDimming;
+        const hasBrightPass = Boolean(fixture.brightDeltaSrc);
+
+        let rawBase = 0;
+        let rawBoost = 0;
+
+        if (hasBrightPass) {
+          if (isOn) {
+            if (brightness <= 0.5) {
+              rawBase = brightness * 2;
+              rawBoost = 0;
+            } else {
+              const t = (brightness - 0.5) * 2;
+              rawBase = 1 - t;
+              rawBoost = t;
+            }
+          }
+        } else {
+          rawBase = isOn ? Math.min(1, brightness * 2) : 0;
+          rawBoost = isOn ? Math.max(0, (brightness - 0.5) * 2) * 0.85 : 0;
+        }
+
+        const baseOpacity = isCandleFlickering ? rawBase * candleFlicker.base : rawBase;
+        const boostOpacity = isCandleFlickering
+          ? Math.min(
+              1,
+              rawBoost +
+                candleFlicker.boost *
+                  (hasBrightPass ? 0.45 : 1) *
+                  Math.min(1, brightness * 1.6)
+            )
+          : rawBoost;
+
+        const duration = isActivelyDimming
+          ? '55ms'
+          : isSlowDimming
+          ? '1100ms'
+          : isCandleFlickering
+          ? '95ms'
+          : isOn
+          ? '700ms'
+          : '500ms';
+        const transition = `opacity ${duration} cubic-bezier(0.4, 0, 0.2, 1)`;
+
+        return (
+          <React.Fragment key={fixture.id}>
+            <img
+              src={fixture.deltaSrc}
+              alt=""
+              aria-hidden="true"
+              draggable={false}
+              style={{
+                opacity: baseOpacity,
+                willChange: 'opacity',
+                transition,
+              }}
+              className="additive-layer absolute inset-0 w-full h-full object-cover pointer-events-none"
+            />
+            <img
+              src={hasBrightPass ? fixture.brightDeltaSrc : fixture.deltaSrc}
+              alt=""
+              aria-hidden="true"
+              draggable={false}
+              style={
+                hasBrightPass
+                  ? {
+                      opacity: boostOpacity,
+                      willChange: 'opacity',
+                      transition,
+                    }
+                  : {
+                      opacity: boostOpacity,
+                      mixBlendMode: 'screen',
+                      filter: 'blur(1.2px)',
+                      willChange: 'opacity',
+                      transition,
+                    }
+              }
+              className={
+                hasBrightPass
+                  ? 'additive-layer absolute inset-0 w-full h-full object-cover pointer-events-none'
+                  : 'absolute inset-0 w-full h-full object-cover pointer-events-none'
+              }
+            />
+          </React.Fragment>
+        );
+      })}
+
+      {/* 2K Soft Morning Sunlight Overlay (gentle, silky Night <-> Morning fade) */}
+      {scene.morningSrc && (
+        <img
+          src={scene.morningSrc}
+          alt={
+            decorative
+              ? ''
+              : isMobile
+              ? 'Mid-century conservatory in soft morning sunlight'
+              : 'Lakeside living room on a sunny summer morning'
+          }
+          aria-hidden={decorative ? 'true' : undefined}
+          draggable={false}
+          style={{
+            opacity: isMorning ? 1 : 0,
+            transition: `opacity ${isMorning ? '2800ms' : '2200ms'} cubic-bezier(0.37, 0, 0.63, 1)`,
+            willChange: 'opacity',
+          }}
+          className="absolute inset-0 w-full h-full object-cover pointer-events-none"
+        />
+      )}
+    </>
+  );
+}
+
 export function LightingStage({
   scene,
   ready,
@@ -35,14 +201,24 @@ export function LightingStage({
 }) {
   const [candleFlicker, setCandleFlicker] = useState({ base: 1, boost: 0 });
   const [candleSettled, setCandleSettled] = useState(false);
+  const [isUltrawideViewport, setIsUltrawideViewport] = useState(getIsUltrawideViewport);
 
   const isMobile = Boolean(scene.isMobile);
+  const showUltrawideWings = !isMobile && isUltrawideViewport;
   const lqipSrc = isMobile ? MOBILE_BASE_LQIP_DATA_URI : BASE_LQIP_DATA_URI;
+
+  useEffect(() => {
+    const mq = window.matchMedia('(min-aspect-ratio: 1601/900)');
+    const onChange = (e) => setIsUltrawideViewport(e.matches);
+    setIsUltrawideViewport(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
 
   const candleOn = Boolean(lightStates.candle?.isOn) && !isMorning;
   const candleDimming = Boolean(dimmingMap.candle);
 
-  // Organic candle flame dance: modulates both the primary pass and the soft-blurred brightening pass
+  // Organic candle flame dance: modulates both the primary pass and the bright/bloom pass
   useEffect(() => {
     if (!candleOn) {
       setCandleSettled(false);
@@ -87,9 +263,23 @@ export function LightingStage({
   const loaderDashOffset = LOADER_C * (1 - clampedProgress);
   const loaderPct = Math.round(clampedProgress * 100);
 
+  const sharedSceneProps = {
+    scene,
+    fixtures,
+    lightStates,
+    dimmingMap,
+    moonlight,
+    isMobile,
+    isMorning,
+    isSlowDimming,
+    candleSettled,
+    candleDimming,
+    candleFlicker,
+  };
+
   return (
     <div
-      className={`w-screen h-[100dvh] bg-[#0a0a0a] flex justify-center overflow-hidden select-none ${
+      className={`relative w-screen h-[100dvh] bg-[#0a0a0a] flex justify-center overflow-hidden select-none ${
         isMobile ? 'items-start' : 'items-center'
       }`}
     >
@@ -98,156 +288,72 @@ export function LightingStage({
         className={
           isMobile
             ? 'relative w-full max-w-[56.25dvh] max-h-[100dvh] aspect-[9/16] bg-[#08080a] overflow-hidden shadow-[0_0_120px_rgba(0,0,0,0.95)]'
+            : showUltrawideWings
+            ? 'relative w-full max-w-[177.778vh] aspect-video overflow-visible'
             : 'relative w-full max-w-[177.778vh] aspect-video bg-[#08080a] overflow-hidden shadow-[0_0_120px_rgba(0,0,0,0.95)]'
         }
         style={{ isolation: 'isolate' }}
       >
+        {/* Ultrawide Live-Reactive Edge-Mirrored Blurred Continuation (desktop > 16:9 only) */}
+        {showUltrawideWings && (
+          <motion.div
+            initial={false}
+            animate={{ opacity: ready ? 1 : 0 }}
+            transition={{ duration: 0.75, ease: [0.22, 1, 0.36, 1] }}
+            aria-hidden="true"
+            className="absolute inset-0 pointer-events-none"
+          >
+            {/* Continuous 3-panel blurred strip [Mirrored Left | Center | Mirrored Right]
+                so the Gaussian kernel convolves seamlessly across x=0 and x=100% with zero seam */}
+            <div
+              className="absolute inset-0"
+              style={{
+                filter: 'blur(26px) brightness(0.84) saturate(0.95)',
+                willChange: 'filter',
+              }}
+            >
+              {/* Left Mirrored Wing */}
+              <div
+                className="absolute top-0 bottom-0 right-full w-full"
+                style={{ transform: 'scaleX(-1)', isolation: 'isolate' }}
+              >
+                <SceneLayers {...sharedSceneProps} decorative />
+              </div>
+
+              {/* Center Blurred Underlay (sits beneath feathered 16:9 edges) */}
+              <div className="absolute inset-0" style={{ isolation: 'isolate' }}>
+                <SceneLayers {...sharedSceneProps} decorative />
+              </div>
+
+              {/* Right Mirrored Wing */}
+              <div
+                className="absolute top-0 bottom-0 left-full w-full"
+                style={{ transform: 'scaleX(-1)', isolation: 'isolate' }}
+              >
+                <SceneLayers {...sharedSceneProps} decorative />
+              </div>
+            </div>
+
+            {/* Subtle outer bezel vignette so peripheral wings gently recede */}
+            <div
+              className="fixed inset-0 pointer-events-none"
+              style={{
+                background:
+                  'linear-gradient(to right, rgba(6,6,8,0.52) 0%, transparent 15%, transparent 85%, rgba(6,6,8,0.52) 100%)',
+              }}
+            />
+          </motion.div>
+        )}
+
         {/* Full-Resolution 2K Scene Stack (fades in smoothly as frosted LQIP resolves) */}
         <motion.div
           initial={false}
           animate={{ opacity: ready ? 1 : 0 }}
           transition={{ duration: 0.75, ease: [0.22, 1, 0.36, 1] }}
-          className="absolute inset-0"
+          className={`absolute inset-0 ${showUltrawideWings ? 'ultrawide-edge-feather' : ''}`}
           style={{ isolation: 'isolate' }}
         >
-          {/* Base Dark Room Layer (2K) */}
-          <img
-            src={scene.baseSrc}
-            alt={scene.baseAlt}
-            draggable={false}
-            className="absolute inset-0 w-full h-full object-cover pointer-events-none"
-          />
-
-          {/* Controllable Ambient Night / Moonlight Delta Layer */}
-          <img
-            src={scene.moonlight.deltaSrc}
-            alt=""
-            aria-hidden="true"
-            draggable={false}
-            style={{
-              opacity: moonlight,
-              transition: 'opacity 140ms ease-out',
-            }}
-            className="additive-layer absolute inset-0 w-full h-full object-cover pointer-events-none"
-          />
-
-          {/* 5 Independent Additive Fixture Delta Layers (0–50% normal pass, 50–100% bright pass crossfade or filmic boost) */}
-          {fixtures.map((fixture) => {
-            const { isOn, brightness } = lightStates[fixture.id];
-            const isActivelyDimming = Boolean(dimmingMap[fixture.id]);
-            const isCandleFlickering =
-              fixture.id === 'candle' && isOn && !isMorning && candleSettled && !candleDimming;
-            const hasBrightPass = Boolean(fixture.brightDeltaSrc);
-
-            let rawBase = 0;
-            let rawBoost = 0;
-
-            if (hasBrightPass) {
-              // Dedicated bright light pass:
-              // 0% -> 50% ramps normal delta 0 -> 1.0
-              // 50% -> 100% crossfades normal delta (1 -> 0) into bright delta (0 -> 1)
-              if (isOn) {
-                if (brightness <= 0.5) {
-                  rawBase = brightness * 2;
-                  rawBoost = 0;
-                } else {
-                  const t = (brightness - 0.5) * 2;
-                  rawBase = 1 - t;
-                  rawBoost = t;
-                }
-              }
-            } else {
-              // Fallback filmic boost (desktop): 0% -> 50% drives Layer 1 (0 -> 1.0),
-              // 50% -> 100% layers a 1.2px-blurred screen boost pass (0 -> 0.85)
-              rawBase = isOn ? Math.min(1, brightness * 2) : 0;
-              rawBoost = isOn ? Math.max(0, (brightness - 0.5) * 2) * 0.85 : 0;
-            }
-
-            const baseOpacity = isCandleFlickering ? rawBase * candleFlicker.base : rawBase;
-            const boostOpacity = isCandleFlickering
-              ? Math.min(
-                  1,
-                  rawBoost +
-                    candleFlicker.boost *
-                      (hasBrightPass ? 0.45 : 1) *
-                      Math.min(1, brightness * 1.6)
-                )
-              : rawBoost;
-
-            // Zero-lag while dimming, slow choreographed fade during Night <-> Morning, incandescent curve on toggle
-            const duration = isActivelyDimming
-              ? '55ms'
-              : isSlowDimming
-              ? '1100ms'
-              : isCandleFlickering
-              ? '95ms'
-              : isOn
-              ? '700ms'
-              : '500ms';
-            const transition = `opacity ${duration} cubic-bezier(0.4, 0, 0.2, 1)`;
-
-            return (
-              <React.Fragment key={fixture.id}>
-                <img
-                  src={fixture.deltaSrc}
-                  alt=""
-                  aria-hidden="true"
-                  draggable={false}
-                  style={{
-                    opacity: baseOpacity,
-                    willChange: 'opacity',
-                    transition,
-                  }}
-                  className="additive-layer absolute inset-0 w-full h-full object-cover pointer-events-none"
-                />
-                <img
-                  src={hasBrightPass ? fixture.brightDeltaSrc : fixture.deltaSrc}
-                  alt=""
-                  aria-hidden="true"
-                  draggable={false}
-                  style={
-                    hasBrightPass
-                      ? {
-                          opacity: boostOpacity,
-                          willChange: 'opacity',
-                          transition,
-                        }
-                      : {
-                          opacity: boostOpacity,
-                          mixBlendMode: 'screen',
-                          filter: 'blur(1.2px)',
-                          willChange: 'opacity',
-                          transition,
-                        }
-                  }
-                  className={
-                    hasBrightPass
-                      ? 'additive-layer absolute inset-0 w-full h-full object-cover pointer-events-none'
-                      : 'absolute inset-0 w-full h-full object-cover pointer-events-none'
-                  }
-                />
-              </React.Fragment>
-            );
-          })}
-
-          {/* 2K Soft Morning Sunlight Overlay (gentle, silky Night <-> Morning fade) */}
-          {scene.morningSrc && (
-            <img
-              src={scene.morningSrc}
-              alt={
-                isMobile
-                  ? 'Mid-century conservatory in soft morning sunlight'
-                  : 'Lakeside living room on a sunny summer morning'
-              }
-              draggable={false}
-              style={{
-                opacity: isMorning ? 1 : 0,
-                transition: `opacity ${isMorning ? '2800ms' : '2200ms'} cubic-bezier(0.37, 0, 0.63, 1)`,
-                willChange: 'opacity',
-              }}
-              className="absolute inset-0 w-full h-full object-cover pointer-events-none"
-            />
-          )}
+          <SceneLayers {...sharedSceneProps} />
         </motion.div>
 
         {/* Zero-Latency Frosted LQIP Loading Overlay & Circular Progress Ring */}
