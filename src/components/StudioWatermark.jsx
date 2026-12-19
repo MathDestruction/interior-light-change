@@ -66,3 +66,34 @@ export function StudioWatermark({ isMobile = false }) {
     </motion.div>
   );
 }
+
+/**
+ * Companion top-right corner room title watermark that gently appears once the
+ * bottom intro prompt fades out after the user's first interaction.
+ */
+export function SceneTitleWatermark({ title, visible = false, isMobile = false }) {
+  return (
+    <motion.div
+      initial={false}
+      animate={{
+        opacity: visible ? 0.55 : 0,
+        y: visible ? 0 : -4,
+      }}
+      transition={{ duration: 1.0, delay: visible ? 0.35 : 0, ease: [0.22, 1, 0.36, 1] }}
+      aria-hidden={!visible}
+      className={`absolute z-20 flex items-center pointer-events-none select-none ${
+        isMobile ? 'top-[13px] right-[12px]' : 'top-[17px] right-[18px]'
+      }`}
+      style={{ filter: 'drop-shadow(0 1px 10px rgba(0, 0, 0, 0.72))' }}
+    >
+      <span
+        className={`italic tracking-[0.03em] text-[#f7f1e7]/85 whitespace-nowrap ${
+          isMobile ? 'text-[11px]' : 'text-[13px]'
+        }`}
+        style={{ fontFamily: 'Georgia, "Times New Roman", "Palatino Linotype", serif' }}
+      >
+        {title}
+      </span>
+    </motion.div>
+  );
+}

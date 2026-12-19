@@ -15,6 +15,7 @@ export function HotspotDimmer({
   isOn,
   brightness,
   isMobile = false,
+  showInvitePulse = false,
   onToggle,
   onSetBrightness,
   onDimmingActiveChange,
@@ -23,6 +24,7 @@ export function HotspotDimmer({
   const [isHolding, setIsHolding] = useState(false);
   const [holdDirection, setHoldDirection] = useState(1);
   const [rippleKey, setRippleKey] = useState(0);
+  const [invitePulseKey, setInvitePulseKey] = useState(0);
 
   const hitZoneRef = useRef(null);
   const holdTimerRef = useRef(null);
@@ -44,6 +46,27 @@ export function HotspotDimmer({
     isOnRef.current = isOn;
   }, [isOn]);
 
+  // Subtle periodic tap-ripple invitation until the user directly taps an in-scene light
+  useEffect(() => {
+    if (!showInvitePulse) {
+      setInvitePulseKey(0);
+      return;
+    }
+
+    let intervalId = null;
+    const startTimer = setTimeout(() => {
+      setInvitePulseKey((k) => k + 1);
+      intervalId = setInterval(() => {
+        setInvitePulseKey((k) => k + 1);
+      }, 3600);
+    }, 1700);
+
+    return () => {
+      clearTimeout(startTimer);
+      if (intervalId) clearInterval(intervalId);
+    };
+  }, [showInvitePulse]);
+
   // Non-passive wheel listener so hovering & scrolling adjusts brightness cleanly
   useEffect(() => {
     const el = hitZoneRef.current;
@@ -58,13 +81,13 @@ export function HotspotDimmer({
       if (!isOnRef.current) {
         if (delta > 0) {
           const nextVal = Math.min(MAX_BRIGHTNESS, Math.max(MIN_BRIGHTNESS, current + delta));
-          onSetBrightness(fixture.id, nextVal, true);
+          onSetBrightness(fixture.id, nextVal, true, { fromScene: true });
         }
         return;
       }
 
       const nextVal = Math.min(MAX_BRIGHTNESS, Math.max(MIN_BRIGHTNESS, current + delta));
-      onSetBrightness(fixture.id, nextVal, true);
+      onSetBrightness(fixture.id, nextVal, true, { fromScene: true });
     };
 
     el.addEventListener('wheel', handleWheel, { passive: false });
@@ -107,7 +130,7 @@ export function HotspotDimmer({
         Math.max(MIN_BRIGHTNESS, brightnessRef.current + dir * RAMP_SPEED_PER_SEC * dt)
       );
       brightnessRef.current = next;
-      onSetBrightness(fixture.id, next, true);
+      onSetBrightness(fixture.id, next, true, { fromScene: true });
 
       // Keep loop alive while held unless pinned at boundary
       if ((dir > 0 && next < MAX_BRIGHTNESS) || (dir < 0 && next > MIN_BRIGHTNESS)) {
@@ -144,7 +167,7 @@ export function HotspotDimmer({
       setHoldDirection(dir);
 
       if (!isOnRef.current) {
-        onSetBrightness(fixture.id, brightnessRef.current, true);
+        onSetBrightness(fixture.id, brightnessRef.current, true, { fromScene: true });
       }
       startRampLoop(dir);
     }, HOLD_DELAY_MS);
@@ -164,7 +187,7 @@ export function HotspotDimmer({
 
     if (!wasHold) {
       setRippleKey((k) => k + 1);
-      onToggle(fixture.id);
+      onToggle(fixture.id, { fromScene: true });
     }
   };
 
@@ -204,7 +227,7 @@ export function HotspotDimmer({
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
           setRippleKey((k) => k + 1);
-          onToggle(fixture.id);
+          onToggle(fixture.id, { fromScene: true });
         }
       }}
       style={{
@@ -215,6 +238,21 @@ export function HotspotDimmer({
       }}
       className="absolute -translate-x-1/2 -translate-y-1/2 z-20 flex items-center justify-center cursor-pointer select-none touch-none outline-none focus-visible:ring-1 focus-visible:ring-white/40 rounded-full"
     >
+      {/* Gentle Invitation Ripple Pulse (until user directly taps an in-scene light) */}
+      <AnimatePresence>
+        {showInvitePulse && !hovered && !isHolding && invitePulseKey > 0 && (
+          <motion.span
+            key={`invite-${invitePulseKey}`}
+            initial={{ scale: 0.52, opacity: 0 }}
+            animate={{ scale: [0.52, 1.0, 1.42], opacity: [0, 0.5, 0] }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 1.35, ease: [0.16, 1, 0.3, 1] }}
+            style={{ width: RING_SIZE, height: RING_SIZE }}
+            className="absolute rounded-full border border-amber-100/75 pointer-events-none shadow-[0_0_12px_rgba(245,198,138,0.28)]"
+          />
+        )}
+      </AnimatePresence>
+
       {/* Quick Tap / Click Ripple Pulse (always visible independently of the dimmer ring) */}
       <AnimatePresence>
         {rippleKey > 0 && (

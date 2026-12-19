@@ -1,6 +1,7 @@
 import React from 'react';
 
-export function FixtureIcon({ id, className = 'w-4 h-4' }) {
+export function FixtureIcon({ id, variant = 'desktop', className = 'w-4 h-4' }) {
+  const isMobile = variant === 'mobile';
   const common = {
     className,
     viewBox: '0 0 24 24',
@@ -13,6 +14,17 @@ export function FixtureIcon({ id, className = 'w-4 h-4' }) {
 
   switch (id) {
     case 'sconces':
+      if (isMobile) {
+        // Pleated fabric wall sconce on a curved brass arm
+        return (
+          <svg {...common}>
+            <path d="M5 17.5V11" />
+            <path d="M5 14.5h4.5c2 0 3.5-1.2 3.5-3V10" />
+            <path d="M9 10l1.4-5.2h5.2L17 10H9z" />
+            <line x1="13" y1="5" x2="13" y2="10" strokeWidth="1.1" />
+          </svg>
+        );
+      }
       return (
         <svg {...common}>
           <line x1="8.5" y1="4.5" x2="8.5" y2="19.5" />
@@ -22,6 +34,16 @@ export function FixtureIcon({ id, className = 'w-4 h-4' }) {
         </svg>
       );
     case 'floor':
+      if (isMobile) {
+        // Arched sage dome floor lamp
+        return (
+          <svg {...common}>
+            <path d="M5.5 20h6" />
+            <path d="M8.5 20V10c0-3.2 2-5.5 5-5.5 2.2 0 3.7 1.3 4 3" />
+            <path d="M13 11a4.5 4.5 0 0 1 8.5 0H13z" />
+          </svg>
+        );
+      }
       return (
         <svg {...common}>
           <path d="M7 20h6" />
@@ -30,6 +52,18 @@ export function FixtureIcon({ id, className = 'w-4 h-4' }) {
         </svg>
       );
     case 'pendant':
+      if (isMobile) {
+        // Mid-century multi-globe opal chandelier
+        return (
+          <svg {...common}>
+            <line x1="12" y1="3" x2="12" y2="14.5" />
+            <line x1="6.5" y1="14.5" x2="17.5" y2="14.5" />
+            <circle cx="6.5" cy="11.8" r="2.2" />
+            <circle cx="12" cy="10.8" r="2.2" />
+            <circle cx="17.5" cy="11.8" r="2.2" />
+          </svg>
+        );
+      }
       return (
         <svg {...common}>
           <line x1="12" y1="3" x2="12" y2="10" />
@@ -38,6 +72,15 @@ export function FixtureIcon({ id, className = 'w-4 h-4' }) {
         </svg>
       );
     case 'table':
+      if (isMobile) {
+        // Terracotta ceramic base with tapered linen shade
+        return (
+          <svg {...common}>
+            <path d="M7 11.5l1.6-6.5h6.8L17 11.5H7z" />
+            <path d="M9.5 19.5h5c1.5-1.1 2.2-2.7 1.8-4.5-.3-1.4-1.2-2.5-2.3-3.5h-4c-1.1 1-2 2.1-2.3 3.5-.4 1.8.3 3.4 1.8 4.5z" />
+          </svg>
+        );
+      }
       return (
         <svg {...common}>
           <path d="M7.5 19.5h9l-1-3h-7l-1 3z" />

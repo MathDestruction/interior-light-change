@@ -14,6 +14,7 @@ function DockFixtureButton({
   isOn,
   brightness,
   isMobile,
+  isMorning = false,
   hovered,
   onHoverChange,
   onToggle,
@@ -197,6 +198,8 @@ function DockFixtureButton({
         className={`relative w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer select-none touch-none ${
           isOn
             ? 'text-amber-100 bg-amber-400/12'
+            : isMorning
+            ? 'text-zinc-100/90 hover:text-white hover:bg-white/10'
             : 'text-zinc-300 hover:text-zinc-100 hover:bg-white/6'
         }`}
       >
@@ -212,7 +215,7 @@ function DockFixtureButton({
             cy="19"
             r={MINI_R}
             fill="none"
-            stroke="rgba(255,255,255,0.1)"
+            stroke={isMorning ? 'rgba(255,255,255,0.2)' : 'rgba(255,255,255,0.1)'}
             strokeWidth="1.25"
           />
           {isOn && (
@@ -235,7 +238,11 @@ function DockFixtureButton({
           )}
         </svg>
 
-        <FixtureIcon id={fixture.id} className="w-[17px] h-[17px] relative z-10" />
+        <FixtureIcon
+          id={fixture.id}
+          variant={isMobile ? 'mobile' : 'desktop'}
+          className="w-[17px] h-[17px] relative z-10"
+        />
 
         {/* Active Warm Dot */}
         <span
@@ -293,6 +300,7 @@ export function ControlDock({
         isOn={isOn}
         brightness={brightness}
         isMobile={isMobile}
+        isMorning={isMorning}
         hovered={hoveredId === fixture.id}
         onHoverChange={setHoveredId}
         onToggle={onToggleFixture}
@@ -316,7 +324,11 @@ export function ControlDock({
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-        className="fixed bottom-0 left-1/2 -translate-x-1/2 z-30 w-full max-w-[56.25dvh] flex flex-col gap-2.5 px-4 pt-3 pb-[max(14px,env(safe-area-inset-bottom))] rounded-t-[26px] rounded-b-none bg-zinc-950/25 backdrop-blur-md border-t border-x border-white/14 border-b-0 shadow-[0_-10px_32px_rgba(0,0,0,0.45)]"
+        className={`fixed bottom-0 left-1/2 -translate-x-1/2 z-30 w-full max-w-[56.25dvh] flex flex-col gap-2.5 px-4 pt-3 pb-[max(14px,env(safe-area-inset-bottom))] rounded-t-[26px] rounded-b-none backdrop-blur-md border-t border-x border-b-0 shadow-[0_-10px_32px_rgba(0,0,0,0.45)] transition-colors duration-700 ${
+          isMorning
+            ? 'bg-zinc-950/58 border-white/22'
+            : 'bg-zinc-950/28 border-white/14'
+        }`}
       >
         {/* Row 1: 5 Fixture Toggles (tap to toggle, press-and-hold to dim) + Master Power */}
         <div className="flex items-center justify-between gap-1.5">
@@ -324,7 +336,11 @@ export function ControlDock({
             {fixtureButtons}
           </div>
 
-          <div className="w-px h-5 bg-white/14 mx-1 shrink-0" />
+          <div
+            className={`w-px h-5 mx-1 shrink-0 transition-colors ${
+              isMorning ? 'bg-white/22' : 'bg-white/14'
+            }`}
+          />
 
           <motion.button
             type="button"
@@ -335,6 +351,8 @@ export function ControlDock({
             className={`w-10 h-10 shrink-0 rounded-full flex items-center justify-center border transition-all cursor-pointer ${
               allOn
                 ? 'border-amber-300/50 bg-amber-400/18 text-amber-200 shadow-[0_0_16px_rgba(245,185,113,0.22)]'
+                : isMorning
+                ? 'border-white/24 bg-white/10 text-zinc-100'
                 : 'border-white/15 bg-white/6 text-zinc-200'
             }`}
           >
@@ -342,8 +360,12 @@ export function ControlDock({
           </motion.button>
         </div>
 
-        {/* Row 2: Night <-> Morning Switch + Ambient Night Dimmer */}
-        <div className="flex items-center justify-between gap-2.5 pt-2 border-t border-white/10">
+        {/* Row 2: Night <-> Morning Switch + Ambient Night Dimmer + Audio Mute */}
+        <div
+          className={`flex items-center justify-between gap-2 pt-2 border-t transition-colors ${
+            isMorning ? 'border-white/16' : 'border-white/10'
+          }`}
+        >
           {/* Night <-> Morning Toggle Pill */}
           {hasDayMode && (
             <motion.button
@@ -354,7 +376,7 @@ export function ControlDock({
               aria-pressed={isDayActive}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-[11px] font-medium tracking-wide transition-all cursor-pointer shrink-0 ${
                 isDayActive
-                  ? 'border-amber-200/45 bg-amber-200/20 text-amber-100 shadow-[0_0_14px_rgba(253,224,150,0.22)]'
+                  ? 'border-amber-200/55 bg-amber-200/24 text-amber-50 shadow-[0_0_14px_rgba(253,224,150,0.24)]'
                   : 'border-white/14 bg-white/[0.06] text-zinc-200'
               }`}
             >
@@ -368,8 +390,10 @@ export function ControlDock({
 
           {/* Ambient Night Dimmer */}
           <div
-            className={`flex items-center gap-2 flex-1 px-3 py-1.5 rounded-full bg-white/[0.05] border border-white/10 transition-opacity ${
-              isMorning ? 'opacity-45' : 'opacity-100'
+            className={`flex items-center gap-2 flex-1 px-3 py-1.5 rounded-full border transition-all ${
+              isMorning
+                ? 'bg-white/[0.08] border-white/16 opacity-70'
+                : 'bg-white/[0.05] border-white/10 opacity-100'
             }`}
             onWheel={handleMoonWheel}
           >
@@ -378,7 +402,11 @@ export function ControlDock({
               onClick={handleMoonClick}
               aria-label="Toggle ambient night light"
               className={`transition-colors cursor-pointer shrink-0 ${
-                moonlight > 0.01 ? 'text-blue-200' : 'text-zinc-400'
+                moonlight > 0.01
+                  ? 'text-blue-200'
+                  : isMorning
+                  ? 'text-zinc-200'
+                  : 'text-zinc-400'
               }`}
             >
               <FixtureIcon id="moon" className="w-3.5 h-3.5" />
@@ -393,10 +421,34 @@ export function ControlDock({
               aria-label="Ambient night intensity"
               className="moon-slider flex-1 min-w-0"
             />
-            <span className="text-[10px] font-mono tabular-nums text-zinc-300 w-7 text-right shrink-0">
+            <span
+              className={`text-[10px] font-mono tabular-nums w-7 text-right shrink-0 ${
+                isMorning ? 'text-zinc-100' : 'text-zinc-300'
+              }`}
+            >
               {Math.round(moonlight * 100)}%
             </span>
           </div>
+
+          {/* Compact Mobile Audio Mute Toggle */}
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.92 }}
+            onClick={onToggleMute}
+            aria-label={muted ? 'Unmute switch sound' : 'Mute switch sound'}
+            aria-pressed={muted}
+            className={`w-8 h-8 shrink-0 rounded-full flex items-center justify-center border transition-colors cursor-pointer ${
+              muted
+                ? isMorning
+                  ? 'border-white/14 bg-white/[0.05] text-zinc-400'
+                  : 'border-white/10 bg-white/[0.04] text-zinc-500'
+                : isMorning
+                ? 'border-white/18 bg-white/[0.08] text-zinc-100'
+                : 'border-white/12 bg-white/[0.05] text-zinc-300'
+            }`}
+          >
+            <FixtureIcon id={muted ? 'volume-off' : 'volume-on'} className="w-3.5 h-3.5" />
+          </motion.button>
         </div>
       </motion.div>
     );
@@ -407,13 +459,15 @@ export function ControlDock({
       initial={{ opacity: 0, y: 14 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-      className="absolute bottom-5 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 px-3 py-2 rounded-full bg-zinc-950/72 backdrop-blur-md border border-white/12 shadow-[0_14px_40px_rgba(0,0,0,0.65)]"
+      className={`absolute bottom-5 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 px-3 py-2 rounded-full bg-zinc-950/72 backdrop-blur-md border shadow-[0_14px_40px_rgba(0,0,0,0.65)] transition-colors duration-700 ${
+        isMorning ? 'border-white/20' : 'border-white/12'
+      }`}
     >
       {/* 5 Individual Fixture Buttons (click to toggle, hold or scroll to dim) */}
       <div className="flex items-center gap-1">{fixtureButtons}</div>
 
       {/* Subtle Divider */}
-      <div className="w-px h-5 bg-white/12 mx-1" />
+      <div className={`w-px h-5 mx-1 ${isMorning ? 'bg-white/20' : 'bg-white/12'}`} />
 
       {/* Global Master Power Button */}
       <div
@@ -439,6 +493,8 @@ export function ControlDock({
           className={`w-10 h-10 rounded-full flex items-center justify-center border transition-all cursor-pointer ${
             allOn
               ? 'border-amber-300/50 bg-amber-400/15 text-amber-200 shadow-[0_0_16px_rgba(245,185,113,0.22)]'
+              : isMorning
+              ? 'border-white/22 bg-white/8 text-zinc-100 hover:text-white hover:border-white/35'
               : 'border-white/12 bg-white/4 text-zinc-300 hover:text-white hover:border-white/25'
           }`}
         >
@@ -447,12 +503,12 @@ export function ControlDock({
       </div>
 
       {/* Subtle Divider */}
-      <div className="w-px h-5 bg-white/12 mx-1" />
+      <div className={`w-px h-5 mx-1 ${isMorning ? 'bg-white/20' : 'bg-white/12'}`} />
 
       {/* Ambient Moonlight Dimmer (Independent of Master Power) */}
       <div
         className={`flex items-center gap-2 px-2 py-1 rounded-full bg-white/[0.03] border border-white/8 transition-opacity ${
-          isMorning ? 'opacity-45' : 'opacity-100'
+          isMorning ? 'opacity-65' : 'opacity-100'
         }`}
         onWheel={handleMoonWheel}
         title="Ambient Moonlight (independent of Master Power — drag or scroll)"
@@ -462,7 +518,11 @@ export function ControlDock({
           onClick={handleMoonClick}
           aria-label="Toggle ambient moonlight"
           className={`transition-colors cursor-pointer ${
-            moonlight > 0.01 ? 'text-blue-200' : 'text-zinc-500 hover:text-zinc-300'
+            moonlight > 0.01
+              ? 'text-blue-200'
+              : isMorning
+              ? 'text-zinc-300 hover:text-white'
+              : 'text-zinc-500 hover:text-zinc-300'
           }`}
         >
           <FixtureIcon id="moon" className="w-3.5 h-3.5" />
@@ -477,7 +537,11 @@ export function ControlDock({
           aria-label="Moonlight intensity"
           className="moon-slider w-16"
         />
-        <span className="text-[10px] font-mono tabular-nums text-zinc-400 w-7 text-right">
+        <span
+          className={`text-[10px] font-mono tabular-nums w-7 text-right ${
+            isMorning ? 'text-zinc-200' : 'text-zinc-400'
+          }`}
+        >
           {Math.round(moonlight * 100)}%
         </span>
       </div>
@@ -514,7 +578,7 @@ export function ControlDock({
               aria-pressed={isDayActive}
               className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-full border text-[11px] font-medium tracking-wide transition-all cursor-pointer shrink-0 ${
                 isDayActive
-                  ? 'border-amber-200/45 bg-amber-200/20 text-amber-100 shadow-[0_0_14px_rgba(253,224,150,0.22)]'
+                  ? 'border-amber-200/55 bg-amber-200/24 text-amber-50 shadow-[0_0_14px_rgba(253,224,150,0.24)]'
                   : 'border-white/12 bg-white/[0.04] text-zinc-300 hover:text-white hover:border-white/25'
               }`}
             >
@@ -528,20 +592,57 @@ export function ControlDock({
         );
       })()}
 
-      {/* Audio Mute Toggle */}
-      <motion.button
-        type="button"
-        whileHover={{ scale: 1.06 }}
-        whileTap={{ scale: 0.93 }}
-        onClick={onToggleMute}
-        aria-label={muted ? 'Unmute switch sound' : 'Mute switch sound'}
-        title={muted ? 'Unmute switch audio (M)' : 'Mute switch audio (M)'}
-        className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
-          muted ? 'text-zinc-600 hover:text-zinc-300' : 'text-zinc-400 hover:text-zinc-100'
-        }`}
+      {/* Audio Mute Toggle (with unified custom glass hover pill) */}
+      <div
+        className="relative flex items-center justify-center"
+        onMouseEnter={() => setHoveredId('mute')}
+        onMouseLeave={() => setHoveredId(null)}
       >
-        <FixtureIcon id={muted ? 'volume-off' : 'volume-on'} className="w-3.5 h-3.5" />
-      </motion.button>
+        {hoveredId === 'mute' && (
+          <div className="absolute -top-11 left-1/2 -translate-x-1/2 px-2.5 py-1 rounded-md bg-zinc-950/90 backdrop-blur-md border border-white/12 text-[11px] text-zinc-100 whitespace-nowrap pointer-events-none shadow-xl flex items-center gap-1.5">
+            <span>{muted ? 'Unmute Audio' : 'Mute Audio'}</span>
+            <span className="text-[9px] font-mono px-1 rounded bg-white/10 text-zinc-300">
+              M
+            </span>
+          </div>
+        )}
+        <motion.button
+          type="button"
+          whileHover={{ scale: 1.06 }}
+          whileTap={{ scale: 0.93 }}
+          onClick={onToggleMute}
+          aria-label={muted ? 'Unmute switch sound' : 'Mute switch sound'}
+          aria-pressed={muted}
+          className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+            muted
+              ? isMorning
+                ? 'text-zinc-400 hover:text-zinc-200'
+                : 'text-zinc-600 hover:text-zinc-300'
+              : isMorning
+              ? 'text-zinc-200 hover:text-white'
+              : 'text-zinc-400 hover:text-zinc-100'
+          }`}
+        >
+          <FixtureIcon id={muted ? 'volume-off' : 'volume-on'} className="w-3.5 h-3.5" />
+        </motion.button>
+      </div>
+
+      {/* Whisper-Subtle Keyboard Shortcut Legend (to the right of the desktop dock) */}
+      <div
+        aria-hidden="true"
+        className={`hidden lg:flex items-center gap-2.5 absolute left-full ml-4 whitespace-nowrap pointer-events-none select-none font-mono text-[9px] tracking-[0.14em] uppercase transition-opacity duration-500 ${
+          isMorning ? 'text-white/45' : 'text-white/26'
+        }`}
+        style={{ textShadow: '0 1px 8px rgba(0, 0, 0, 0.8)' }}
+      >
+        <span>1–5 Lights</span>
+        <span className="opacity-45">·</span>
+        <span>Space All</span>
+        <span className="opacity-45">·</span>
+        <span>D Day</span>
+        <span className="opacity-45">·</span>
+        <span>M Mute</span>
+      </div>
     </motion.div>
   );
 }

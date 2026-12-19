@@ -92,12 +92,20 @@ export const FIXTURES = [
   },
 ];
 
-export const ALL_PRELOAD_IMAGES = [
+export const DESKTOP_ESSENTIAL_PRELOAD = [
   BASE_IMAGE_SRC,
-  '/assets/lights/morning.webp',
   MOONLIGHT_CONFIG.deltaSrc,
   ...FIXTURES.map((f) => f.deltaSrc),
+];
+
+export const DESKTOP_DEFERRED_PRELOAD = [
+  '/assets/lights/morning.webp',
   ...FIXTURES.map((f) => f.brightDeltaSrc),
+];
+
+export const ALL_PRELOAD_IMAGES = [
+  ...DESKTOP_ESSENTIAL_PRELOAD,
+  ...DESKTOP_DEFERRED_PRELOAD,
 ];
 
 export const DESKTOP_SCENE = {
@@ -110,7 +118,8 @@ export const DESKTOP_SCENE = {
   morningSrc: '/assets/lights/morning.webp',
   moonlight: MOONLIGHT_CONFIG,
   fixtures: FIXTURES,
-  preloadImages: ALL_PRELOAD_IMAGES,
+  preloadImages: DESKTOP_ESSENTIAL_PRELOAD,
+  deferredImages: DESKTOP_DEFERRED_PRELOAD,
 };
 
 /**
@@ -214,9 +223,11 @@ export const MOBILE_SCENE = {
   fixtures: MOBILE_FIXTURES,
   preloadImages: [
     '/assets/mobile/lights/base_off.webp',
-    '/assets/mobile/lights/morning.webp',
     MOBILE_MOONLIGHT_CONFIG.deltaSrc,
     ...MOBILE_FIXTURES.map((f) => f.deltaSrc),
+  ],
+  deferredImages: [
+    '/assets/mobile/lights/morning.webp',
     ...MOBILE_FIXTURES.map((f) => f.brightDeltaSrc),
   ],
 };

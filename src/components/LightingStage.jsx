@@ -1,10 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { BASE_LQIP_DATA_URI, MOBILE_BASE_LQIP_DATA_URI } from '../config/lqip';
 import { HotspotDimmer } from './HotspotDimmer';
 import { ControlDock } from './ControlDock';
 import { SceneIntroPrompt } from './SceneIntroPrompt';
-import { StudioWatermark } from './StudioWatermark';
+import { SceneTitleWatermark, StudioWatermark } from './StudioWatermark';
 
 const LOADER_SIZE = 74;
 const LOADER_CENTER = LOADER_SIZE / 2;
@@ -19,7 +19,7 @@ function getIsUltrawideViewport() {
 /**
  * Reusable 2K scene compositing stack (base + moonlight + 5 fixture delta pairs + morning overlay).
  * Shared by both the crisp 16:9 foreground stage and the live-reactive ultrawide blurred wings
- * so every light toggle, dim, candle flicker, and Night <-> Morning transition stays 100% in sync.
+ * so every light toggle, dim, and Night <-> Morning transition stays 100% in sync.
  */
 function SceneLayers({
   scene,
@@ -30,9 +30,8 @@ function SceneLayers({
   isMobile,
   isMorning,
   isSlowDimming,
-  candleSettled,
-  candleDimming,
-  candleFlicker,
+  candleBaseRef = null,
+  candleBoostRef = null,
   decorative = false,
 }) {
   return (
@@ -63,9 +62,8 @@ function SceneLayers({
       {fixtures.map((fixture) => {
         const { isOn, brightness } = lightStates[fixture.id];
         const isActivelyDimming = Boolean(dimmingMap[fixture.id]);
-        const isCandleFlickering =
-          fixture.id === 'candle' && isOn && !isMorning && candleSettled && !candleDimming;
         const hasBrightPass = Boolean(fixture.brightDeltaSrc);
+        const isForegroundCandle = !decorative && fixture.id === 'candle';
 
         let rawBase = 0;
         let rawBoost = 0;
@@ -86,23 +84,10 @@ function SceneLayers({
           rawBoost = isOn ? Math.max(0, (brightness - 0.5) * 2) * 0.85 : 0;
         }
 
-        const baseOpacity = isCandleFlickering ? rawBase * candleFlicker.base : rawBase;
-        const boostOpacity = isCandleFlickering
-          ? Math.min(
-              1,
-              rawBoost +
-                candleFlicker.boost *
-                  (hasBrightPass ? 0.45 : 1) *
-                  Math.min(1, brightness * 1.6)
-            )
-          : rawBoost;
-
         const duration = isActivelyDimming
           ? '55ms'
           : isSlowDimming
           ? '1100ms'
-          : isCandleFlickering
-          ? '95ms'
           : isOn
           ? '700ms'
           : '500ms';
@@ -111,18 +96,20 @@ function SceneLayers({
         return (
           <React.Fragment key={fixture.id}>
             <img
+              ref={isForegroundCandle ? candleBaseRef : undefined}
               src={fixture.deltaSrc}
               alt=""
               aria-hidden="true"
               draggable={false}
               style={{
-                opacity: baseOpacity,
+                opacity: rawBase,
                 willChange: 'opacity',
                 transition,
               }}
               className="additive-layer absolute inset-0 w-full h-full object-cover pointer-events-none"
             />
             <img
+              ref={isForegroundCandle ? candleBoostRef : undefined}
               src={hasBrightPass ? fixture.brightDeltaSrc : fixture.deltaSrc}
               alt=""
               aria-hidden="true"
@@ -130,12 +117,12 @@ function SceneLayers({
               style={
                 hasBrightPass
                   ? {
-                      opacity: boostOpacity,
+                      opacity: rawBoost,
                       willChange: 'opacity',
                       transition,
                     }
                   : {
-                      opacity: boostOpacity,
+                      opacity: rawBoost,
                       mixBlendMode: 'screen',
                       filter: 'blur(1.2px)',
                       willChange: 'opacity',
@@ -188,6 +175,7 @@ export function LightingStage({
   moonlight,
   muted,
   hasInteracted,
+  hasTappedInScene = false,
   isMorning = false,
   isSlowDimming = false,
   timePhase = 'night',
@@ -199,9 +187,9 @@ export function LightingStage({
   onToggleMute,
   onToggleTimeOfDay,
 }) {
-  const [candleFlicker, setCandleFlicker] = useState({ base: 1, boost: 0 });
-  const [candleSettled, setCandleSettled] = useState(false);
   const [isUltrawideViewport, setIsUltrawideViewport] = useState(getIsUltrawideViewport);
+  const candleBaseRef = useRef(null);
+  const candleBoostRef = useRef(null);
 
   const isMobile = Boolean(scene.isMobile);
   const showUltrawideWings = !isMobile && isUltrawideViewport;
@@ -215,49 +203,100 @@ export function LightingStage({
     return () => mq.removeEventListener('change', onChange);
   }, []);
 
-  const candleOn = Boolean(lightStates.candle?.isOn) && !isMorning;
+  const candleFixture = fixtures.find((f) => f.id === 'candle');
+  const candleHasBrightPass = Boolean(candleFixture?.brightDeltaSrc);
+  const candleState = lightStates.candle;
+  const candleOn = Boolean(candleState?.isOn) && !isMorning;
+  const candleBrightness = candleState?.brightness ?? 0.5;
   const candleDimming = Boolean(dimmingMap.candle);
+  const candleParamsRef = useRef({
+    brightness: candleBrightness,
+    hasBrightPass: candleHasBrightPass,
+  });
 
-  // Organic candle flame dance: modulates both the primary pass and the bright/bloom pass
   useEffect(() => {
-    if (!candleOn) {
-      setCandleSettled(false);
-      setCandleFlicker({ base: 1, boost: 0 });
+    candleParamsRef.current = {
+      brightness: candleBrightness,
+      hasBrightPass: candleHasBrightPass,
+    };
+  }, [candleBrightness, candleHasBrightPass]);
+
+  // Organic candle flame dance: drives ONLY the two foreground candle <img> elements via refs
+  // so zero React re-renders occur on LightingStage, other fixtures, UI, or ultrawide wings.
+  useEffect(() => {
+    const baseEl = candleBaseRef.current;
+    const boostEl = candleBoostRef.current;
+
+    if (!candleOn || candleDimming || isSlowDimming) {
       return;
     }
 
-    const settleTimer = setTimeout(() => setCandleSettled(true), 720);
     let rafId = null;
     let lastUpdate = 0;
 
-    const tick = (now) => {
-      if (now - lastUpdate >= 50) {
-        lastUpdate = now;
-        const t = now * 0.001;
-        // Irregular multi-harmonic flame wave in roughly [-1, +1]
-        const raw =
-          0.45 * Math.sin(t * 5.1) +
-          0.32 * Math.sin(t * 11.7 + 1.1) +
-          0.23 * Math.sin(t * 21.3 + 2.6);
-        // Occasional gentle breeze dip via slow envelope
-        const breeze = 0.5 + 0.5 * Math.sin(t * 1.35 + 0.7);
-        const signed = raw * (0.65 + 0.35 * breeze);
+    const startFlicker = () => {
+      if (baseEl) baseEl.style.transitionDuration = '95ms';
+      if (boostEl) boostEl.style.transitionDuration = '95ms';
 
-        // Layer 1 dips organically (~0.76 -> 1.0) and Layer 2 pulses warm bloom (~0.0 -> 0.55)
-        const base = Math.min(1, Math.max(0.74, 0.9 + signed * 0.14));
-        const boost = Math.max(0, 0.18 + signed * 0.34);
-        setCandleFlicker({ base, boost });
-      }
+      const tick = (now) => {
+        if (now - lastUpdate >= 50) {
+          lastUpdate = now;
+          const t = now * 0.001;
+          const raw =
+            0.45 * Math.sin(t * 5.1) +
+            0.32 * Math.sin(t * 11.7 + 1.1) +
+            0.23 * Math.sin(t * 21.3 + 2.6);
+          const breeze = 0.5 + 0.5 * Math.sin(t * 1.35 + 0.7);
+          const signed = raw * (0.65 + 0.35 * breeze);
+
+          const flickerBase = Math.min(1, Math.max(0.74, 0.9 + signed * 0.14));
+          const flickerBoost = Math.max(0, 0.18 + signed * 0.34);
+
+          const { brightness, hasBrightPass } = candleParamsRef.current;
+          let rawBase = 0;
+          let rawBoost = 0;
+          if (hasBrightPass) {
+            if (brightness <= 0.5) {
+              rawBase = brightness * 2;
+              rawBoost = 0;
+            } else {
+              const blend = (brightness - 0.5) * 2;
+              rawBase = 1 - blend;
+              rawBoost = blend;
+            }
+          } else {
+            rawBase = Math.min(1, brightness * 2);
+            rawBoost = Math.max(0, (brightness - 0.5) * 2) * 0.85;
+          }
+
+          const nextBase = rawBase * flickerBase;
+          const nextBoost = Math.min(
+            1,
+            rawBoost + flickerBoost * (hasBrightPass ? 0.45 : 1) * Math.min(1, brightness * 1.6)
+          );
+
+          if (candleBaseRef.current) {
+            candleBaseRef.current.style.opacity = String(nextBase);
+          }
+          if (candleBoostRef.current) {
+            candleBoostRef.current.style.opacity = String(nextBoost);
+          }
+        }
+        rafId = requestAnimationFrame(tick);
+      };
+
       rafId = requestAnimationFrame(tick);
     };
 
-    rafId = requestAnimationFrame(tick);
+    const settleTimer = setTimeout(startFlicker, 720);
 
     return () => {
       clearTimeout(settleTimer);
       if (rafId) cancelAnimationFrame(rafId);
+      if (candleBaseRef.current) candleBaseRef.current.style.transitionDuration = '';
+      if (candleBoostRef.current) candleBoostRef.current.style.transitionDuration = '';
     };
-  }, [candleOn]);
+  }, [candleOn, candleDimming, isSlowDimming, scene.id]);
 
   const clampedProgress = Math.max(0, Math.min(1, loadProgress));
   const loaderDashOffset = LOADER_C * (1 - clampedProgress);
@@ -272,9 +311,6 @@ export function LightingStage({
     isMobile,
     isMorning,
     isSlowDimming,
-    candleSettled,
-    candleDimming,
-    candleFlicker,
   };
 
   return (
@@ -344,44 +380,44 @@ export function LightingStage({
                     side === 'left' ? 'left-0' : 'right-0'
                   }`}
                   style={{
-                    width: 'calc(50vw - min(50vw, 88.889vh) + 20px)',
+                    width: 'calc(50vw - min(50vw, 88.889vh) + 36px)',
                   }}
                 >
-                  {/* Band 1: Gentle inner softness */}
+                  {/* Band 1: Widened inner softness to dissolve mirrored window/timber seams */}
                   <div
                     className="absolute inset-0"
                     style={{
-                      backdropFilter: 'blur(5px)',
-                      WebkitBackdropFilter: 'blur(5px)',
-                      maskImage: `linear-gradient(${dir}, transparent 0%, black 34%, black 100%)`,
-                      WebkitMaskImage: `linear-gradient(${dir}, transparent 0%, black 34%, black 100%)`,
+                      backdropFilter: 'blur(6px)',
+                      WebkitBackdropFilter: 'blur(6px)',
+                      maskImage: `linear-gradient(${dir}, transparent 0%, black 26%, black 100%)`,
+                      WebkitMaskImage: `linear-gradient(${dir}, transparent 0%, black 26%, black 100%)`,
                     }}
                   />
                   {/* Band 2: Mid-wing depth of field */}
                   <div
                     className="absolute inset-0"
                     style={{
-                      backdropFilter: 'blur(12px)',
-                      WebkitBackdropFilter: 'blur(12px)',
-                      maskImage: `linear-gradient(${dir}, transparent 18%, black 64%, black 100%)`,
-                      WebkitMaskImage: `linear-gradient(${dir}, transparent 18%, black 64%, black 100%)`,
+                      backdropFilter: 'blur(14px)',
+                      WebkitBackdropFilter: 'blur(14px)',
+                      maskImage: `linear-gradient(${dir}, transparent 12%, black 56%, black 100%)`,
+                      WebkitMaskImage: `linear-gradient(${dir}, transparent 12%, black 56%, black 100%)`,
                     }}
                   />
                   {/* Band 3: Strong outer-edge atmospheric blur */}
                   <div
                     className="absolute inset-0"
                     style={{
-                      backdropFilter: 'blur(22px)',
-                      WebkitBackdropFilter: 'blur(22px)',
-                      maskImage: `linear-gradient(${dir}, transparent 48%, black 95%, black 100%)`,
-                      WebkitMaskImage: `linear-gradient(${dir}, transparent 48%, black 95%, black 100%)`,
+                      backdropFilter: 'blur(24px)',
+                      WebkitBackdropFilter: 'blur(24px)',
+                      maskImage: `linear-gradient(${dir}, transparent 42%, black 92%, black 100%)`,
+                      WebkitMaskImage: `linear-gradient(${dir}, transparent 42%, black 92%, black 100%)`,
                     }}
                   />
                   {/* Gentle darkening vignette toward outer screen bezel */}
                   <div
                     className="absolute inset-0"
                     style={{
-                      background: `linear-gradient(${dir}, transparent 20%, rgba(6,6,8,0.46) 100%)`,
+                      background: `linear-gradient(${dir}, transparent 16%, rgba(6,6,8,0.48) 100%)`,
                     }}
                   />
                 </div>
@@ -398,7 +434,18 @@ export function LightingStage({
           className={`absolute inset-0 ${showUltrawideWings ? 'ultrawide-edge-feather' : ''}`}
           style={{ isolation: 'isolate' }}
         >
-          <SceneLayers {...sharedSceneProps} />
+          <SceneLayers
+            {...sharedSceneProps}
+            candleBaseRef={candleBaseRef}
+            candleBoostRef={candleBoostRef}
+          />
+          {/* Soft bottom-edge dissolve on 9:16 mobile stage so tall phones have no hard seam */}
+          {isMobile && (
+            <div
+              aria-hidden="true"
+              className="absolute inset-x-0 bottom-0 h-16 pointer-events-none bg-gradient-to-t from-[#0a0a0a] via-[#0a0a0a]/45 to-transparent"
+            />
+          )}
         </motion.div>
 
         {/* Zero-Latency Frosted LQIP Loading Overlay & Circular Progress Ring */}
@@ -487,6 +534,13 @@ export function LightingStage({
             {/* Whisper-Subtle Frosted-Glass Top-Left Studio Watermark */}
             <StudioWatermark isMobile={isMobile} />
 
+            {/* Top-Right Room Title Watermark (fades in once bottom intro dismisses) */}
+            <SceneTitleWatermark
+              title={scene.title}
+              visible={hasInteracted}
+              isMobile={isMobile}
+            />
+
             {/* In-Scene Circular Dimmer Hotspots */}
             {fixtures.map((fixture) => {
               const { isOn, brightness } = lightStates[fixture.id];
@@ -497,6 +551,7 @@ export function LightingStage({
                   isOn={isOn}
                   brightness={brightness}
                   isMobile={isMobile}
+                  showInvitePulse={!hasTappedInScene && !isMorning && fixture.id === 'pendant'}
                   onToggle={onToggleFixture}
                   onSetBrightness={onSetBrightness}
                   onDimmingActiveChange={onDimmingActiveChange}

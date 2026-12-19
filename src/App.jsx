@@ -32,6 +32,7 @@ export default function App() {
   const [moonlight, setMoonlight] = useState(scene.moonlight.defaultBrightness);
   const [muted, setMuted] = useState(false);
   const [hasInteracted, setHasInteracted] = useState(false);
+  const [hasTappedInScene, setHasTappedInScene] = useState(false);
 
   // Night <-> Morning choreographed transition state (active on scenes with morningSrc)
   const [isMorning, setIsMorning] = useState(false);
@@ -66,7 +67,7 @@ export default function App() {
     savedNightLightsRef.current = null;
   }, [scene.id, scene.moonlight.defaultBrightness, clearTransitionTimers]);
 
-  // Preload & decode 2K base + all delta maps (and morning pass if present) for the active scene
+  // Tier 1: Preload & decode essential night base + primary delta maps before revealing the stage
   useEffect(() => {
     let cancelled = false;
     let settleTimer = null;
@@ -116,6 +117,38 @@ export default function App() {
     };
   }, [scene]);
 
+  // Tier 2: Immediately background-preload morning + bright delta passes once the night stage is live
+  useEffect(() => {
+    if (!ready || !scene.deferredImages?.length) return;
+    let cancelled = false;
+
+    const preloadDeferred = () => {
+      if (cancelled) return;
+      scene.deferredImages.forEach((src) => {
+        const img = new Image();
+        img.decoding = 'async';
+        img.src = src;
+        if (typeof img.decode === 'function') {
+          img.decode().catch(() => {});
+        }
+      });
+    };
+
+    if (typeof window.requestIdleCallback === 'function') {
+      const idleId = window.requestIdleCallback(preloadDeferred, { timeout: 300 });
+      return () => {
+        cancelled = true;
+        window.cancelIdleCallback(idleId);
+      };
+    }
+
+    const timerId = setTimeout(preloadDeferred, 60);
+    return () => {
+      cancelled = true;
+      clearTimeout(timerId);
+    };
+  }, [ready, scene]);
+
   useEffect(() => () => clearTransitionTimers(), [clearTransitionTimers]);
 
   const allOn = useMemo(
@@ -133,8 +166,11 @@ export default function App() {
   }, [clearTransitionTimers]);
 
   const handleToggleFixture = useCallback(
-    (id) => {
+    (id, options = {}) => {
       setHasInteracted(true);
+      if (options.fromScene) {
+        setHasTappedInScene(true);
+      }
       if (isMorning || timePhase === 'dimming-to-day') {
         exitMorningImmediately();
       }
@@ -161,8 +197,11 @@ export default function App() {
   );
 
   const handleSetBrightness = useCallback(
-    (id, brightness, ensureOn = false) => {
+    (id, brightness, ensureOn = false, options = {}) => {
       setHasInteracted(true);
+      if (options.fromScene) {
+        setHasTappedInScene(true);
+      }
       if (ensureOn && (isMorning || timePhase === 'dimming-to-day')) {
         exitMorningImmediately();
       }
@@ -350,6 +389,7 @@ export default function App() {
       moonlight={moonlight}
       muted={muted}
       hasInteracted={hasInteracted}
+      hasTappedInScene={hasTappedInScene}
       isMorning={isMorning}
       isSlowDimming={isSlowDimming}
       timePhase={timePhase}
